@@ -25,6 +25,14 @@
         bbox: [-82.66, 27.56, -82.05, 28.18],
         max: 1000
       },
+      // One water district service holds each county property appraiser's parcels, refreshed yearly.
+      swf: {
+        name: 'County property appraiser data via SWFWMD',
+        url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer',
+        layers: { 'Charlotte': 1, 'Citrus': 2, 'DeSoto': 3, 'Hardee': 4, 'Hernando': 5, 'Highlands': 6, 'Lake': 8, 'Levy': 9, 'Manatee': 10, 'Marion': 11, 'Pasco': 12, 'Pinellas': 13, 'Polk': 14, 'Sarasota': 15, 'Sumter': 16 },
+        withSales: ['Pasco'],
+        max: 1000
+      },
       fl: {
         name: 'Florida DOR statewide tax roll (2025)',
         url: 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0',
@@ -35,6 +43,7 @@
     // Map overlays. type "img" draws the server's own map image. type "vec" draws lines we style ourselves.
     overlays: [
       { id: 'parcels', group: 'Parcels', name: 'Parcel lines (Hillsborough)', type: 'img', url: HC + 'InfoLayers/HC_ParcelsPublic/MapServer', layers: 'show:0', minZoom: 15, on: true, dynamic: [{ id: 0, source: { type: 'mapLayer', mapLayerId: 0 }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [60, 60, 60, 200], width: 0.75 } } } } }] },
+      { id: 'swfparcels', group: 'Parcels', name: 'Parcel lines (Pinellas, Pasco, Polk and 13 more counties)', type: 'img', url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer', layers: 'show:1,2,3,4,5,6,8,9,10,11,12,13,14,15,16', minZoom: 15, on: true, dynamic: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(i => ({ id: i, source: { type: 'mapLayer', mapLayerId: i }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [60, 60, 60, 200], width: 0.75 } } } } })) },
       { id: 'compsites', group: 'Planning', name: 'Competitive sites (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:24', minZoom: 9, opacity: 0.75, identify: 24 },
       { id: 'zoning', group: 'Planning', name: 'Zoning (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:1', minZoom: 13, opacity: 0.55, identify: 0 },
       { id: 'flu', group: 'Planning', name: 'Future land use (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Planning/MapServer', layers: 'show:1', minZoom: 12, opacity: 0.5, identify: 1 },

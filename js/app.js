@@ -126,6 +126,7 @@ $('layersBtn').onclick = () => { const el = $('layers'); el.hidden = !el.hidden;
 /* ---------- parcels ---------- */
 const HC_F = 'FOLIO,FOLIO_NUMB,OWNER,ADDR_1,ADDR_2,CITY,STATE,ZIP,SITE_ADDR,SITE_CITY,SITE_ZIP,DOR_CODE,HEAT_AR,ACREAGE,ACT,JUST,LAND,BLDG,S_DATE,S_AMT,LEGAL1,LEGAL2,tBLDGS,tUNITS';
 const FL_F = 'PARCEL_ID,CO_NO,OWN_NAME,OWN_ADDR1,OWN_ADDR2,OWN_CITY,OWN_STATE,OWN_ZIPCD,PHY_ADDR1,PHY_CITY,PHY_ZIPCD,DOR_UC,TOT_LVG_AR,LND_SQFOOT,ACT_YR_BLT,JV,LND_VAL,SALE_YR1,SALE_MO1,SALE_PRC1,SALE_YR2,SALE_PRC2,S_LEGAL,NO_BULDNG,NO_RES_UNT';
+const SWF_F = 'PARNO,CNTYNAME,OWNNAME,MAILADD,MCITY,MSTATE,MZIP,SITEADD,SCITY,SZIP,DORUSECODE,PARUSEDESC,TOT_LVG_AREA,AREANO,YRBLT_ACT,PARVAL,LANDVAL,IMPROVVAL,SALE1_AMT,SALE1_DATE,SALE1_YEAR,LEGDECFULL,NO_BULDNG,NO_RES_UNITS,ZONING,PALINK';
 const ENTITY = ['LLC', ' INC', 'CORP', 'LTD', 'TRUST', ' LP', 'L P', 'COMPANY', ' CO ', 'HOLDING', 'PROPERT', 'PARTNERS', 'INVEST', 'ASSOC', 'BANK', 'REALTY', 'GROUP', 'ENTERPRISE', 'FUND', 'CAPITAL'];
 const isEntity = n => { const u = ' ' + String(n || '').toUpperCase() + ' '; return ENTITY.some(w => u.includes(w)); };
 const inHC = ll => { const b = C.parcels.hc.bbox; return ll.lng >= b[0] && ll.lng <= b[2] && ll.lat >= b[1] && ll.lat <= b[3]; };
@@ -157,17 +158,48 @@ function normFL(f) {
     legal: p.S_LEGAL, bldgs: num(p.NO_BULDNG), units: num(p.NO_RES_UNT), geom: f.geometry
   };
 }
+function normSWF(f) {
+  const p = f.properties || {};
+  const code = p.DORUSECODE == null ? '' : String(Math.round(p.DORUSECODE)).padStart(2, '0');
+  const st = (p.MSTATE || '').trim();
+  return {
+    src: 'swf', id: (p.CNTYNAME || '') + ':' + p.PARNO, pid: p.PARNO, county: String(p.CNTYNAME || '').replace(/ County$/i, ''),
+    owner: p.OWNNAME, mail: [p.MAILADD, [p.MCITY, st, p.MZIP].filter(Boolean).join(' ')].filter(Boolean).join(', '), mailState: st,
+    site: p.SITEADD, city: p.SCITY, zip: p.SZIP,
+    code, fullCode: code, useDesc: p.PARUSEDESC, bsf: num(p.TOT_LVG_AREA) || null, ac: num(p.AREANO), yr: num(p.YRBLT_ACT) || null,
+    jv: num(p.PARVAL), land: num(p.LANDVAL), bldgVal: num(p.IMPROVVAL),
+    saleYr: num(p.SALE1_YEAR) || null, saleDate: p.SALE1_DATE ? String(p.SALE1_DATE).replace('/ /', '/') : '', salePrc: num(p.SALE1_AMT),
+    legal: p.LEGDECFULL, bldgs: num(p.NO_BULDNG), units: num(p.NO_RES_UNITS), zoning: p.ZONING, link: p.PALINK, geom: f.geometry
+  };
+}
+// Which county a point sits in, from the geocoder. Cached on a rough grid.
+const cCache = new Map();
+async function countyAt(ll) {
+  const key = ll.lat.toFixed(2) + ',' + ll.lng.toFixed(2);
+  if (cCache.has(key)) return cCache.get(key);
+  const r = await geo('reverseGeocode', { location: `${ll.lng},${ll.lat}`, outSR: 4326 });
+  let name = String(r.address?.Subregion || '').replace(/ County$/i, '');
+  if (name === 'Dade') name = 'Miami-Dade';
+  const out = { name, fl: r.address?.RegionAbbr === 'FL' };
+  cCache.set(key, out);
+  return out;
+}
+const swfLayer = name => C.parcels.swf.layers[name];
 async function parcelAt(ll) {
   const pt = { x: ll.lng, y: ll.lat, spatialReference: { wkid: 4326 } };
   const base = { geometry: pt, geometryType: 'esriGeometryPoint', inSR: 4326, spatialRel: 'esriSpatialRelIntersects', returnGeometry: true, outSR: 4326, f: 'geojson' };
   if (inHC(ll)) {
     try { const j = await query(C.parcels.hc.url, { ...base, outFields: HC_F }, 15000); if (j.features?.length) return normHC(j.features[0]); } catch { /* fall back to statewide */ }
   }
+  try {
+    const c = await countyAt(ll), lid = swfLayer(c.name);
+    if (lid) { const j = await query(C.parcels.swf.url + '/' + lid, { ...base, outFields: SWF_F }, 15000); return j.features?.length ? normSWF(j.features[0]) : null; }
+  } catch { /* fall back to statewide */ }
   const j = await query(C.parcels.fl.url, { ...base, outFields: FL_F }, 30000);
   return j.features?.length ? normFL(j.features[0]) : null;
 }
 const classOf = p => CLASS_OF[p.code];
-const useName = p => C.use[p.code] || (p.code ? 'Use code ' + p.fullCode : 'Use not listed');
+const useName = p => C.use[p.code] || p.useDesc || (p.code ? 'Use code ' + p.fullCode : 'Use not listed');
 const centroid = p => { try { const c = turf.pointOnFeature(p.geom).geometry.coordinates; return { lat: c[1], lng: c[0] }; } catch { return null; } };
 
 /* ---------- pin ---------- */
@@ -203,12 +235,14 @@ $('clearBtn').onclick = () => { writeF({ classes: [], bsfMin: '', bsfMax: '', ac
 const sq = s => String(s).replace(/'/g, "''").toUpperCase();
 function where(f, src) {
   const w = [];
-  const H = src === 'hc';
-  const fld = H ? { use: 'DOR_CODE', bsf: 'HEAT_AR', ac: 'ACREAGE', yr: 'ACT', own: 'OWNER', st: 'STATE' } : { use: 'DOR_UC', bsf: 'TOT_LVG_AR', ac: 'LND_SQFOOT', yr: 'ACT_YR_BLT', own: 'OWN_NAME', st: 'OWN_STATE' };
-  const acre = v => H ? v : Math.round(v * 43560);
+  const H = src === 'hc', S = src === 'swf';
+  const fld = H ? { use: 'DOR_CODE', bsf: 'HEAT_AR', ac: 'ACREAGE', yr: 'ACT', own: 'OWNER', st: 'STATE' }
+    : S ? { use: 'DORUSECODE', bsf: 'TOT_LVG_AREA', ac: 'AREANO', yr: 'YRBLT_ACT', own: 'OWNNAME', st: 'MSTATE' }
+    : { use: 'DOR_UC', bsf: 'TOT_LVG_AR', ac: 'LND_SQFOOT', yr: 'ACT_YR_BLT', own: 'OWN_NAME', st: 'OWN_STATE' };
+  const acre = v => H || S ? v : Math.round(v * 43560);
   if (f.classes.length) {
     const codes = C.classes.filter(k => f.classes.includes(k.id)).flatMap(k => k.codes);
-    w.push(H ? '(' + codes.map(c => `DOR_CODE LIKE '${c}%'`).join(' OR ') + ')' : `DOR_UC IN (${codes.map(c => `'0${c}'`).join(',')})`);
+    w.push(H ? '(' + codes.map(c => `DOR_CODE LIKE '${c}%'`).join(' OR ') + ')' : S ? `DORUSECODE IN (${codes.map(c => +c).join(',')})` : `DOR_UC IN (${codes.map(c => `'0${c}'`).join(',')})`);
   }
   if (num(f.bsfMin) != null) w.push(`${fld.bsf} >= ${+f.bsfMin}`);
   if (num(f.bsfMax) != null) w.push(`${fld.bsf} <= ${+f.bsfMax}`);
@@ -216,7 +250,7 @@ function where(f, src) {
   if (num(f.acMax) != null) w.push(`${fld.ac} <= ${acre(+f.acMax)}`);
   if (num(f.yrMin) != null) w.push(`${fld.yr} >= ${+f.yrMin}`);
   if (num(f.yrMax) != null) w.push(`${fld.yr} <= ${+f.yrMax}`);
-  if (num(f.held) != null) { const y = NOW_YR - +f.held; w.push(H ? `(S_DATE IS NULL OR S_DATE < DATE '${y}-01-01')` : `SALE_YR1 < ${y}`); }
+  if (num(f.held) != null) { const y = NOW_YR - +f.held; w.push(H ? `(S_DATE IS NULL OR S_DATE < DATE '${y}-01-01')` : S ? `SALE1_YEAR < ${y}` : `SALE_YR1 < ${y}`); }
   const ent = '(' + ['LLC', ' INC', 'CORP', 'LTD', 'TRUST', ' LP', 'COMPANY', 'HOLDING', 'PROPERT', 'PARTNERS', 'INVEST'].map(x => `UPPER(${fld.own}) LIKE '%${x}%'`).join(' OR ') + ')';
   if (f.owner === 'entity') w.push(ent);
   if (f.owner === 'person') w.push('NOT ' + ent);
@@ -240,27 +274,28 @@ async function run() {
   const center = mi ? pin.getLatLng() : map.getCenter();
   running = true; $('runBtn').disabled = true;
   try {
-    let src = 'hc', co = 39, cname = 'Hillsborough';
+    let src = 'hc', co = 39, cname = 'Hillsborough', lid = null;
     if (!inHC(center)) {
-      src = 'fl';
       status('Finding the county…');
-      const r = await geo('reverseGeocode', { location: `${center.lng},${center.lat}`, outSR: 4326 });
-      cname = String(r.address?.Subregion || '').replace(/ County$/i, '');
-      if (cname === 'Dade') cname = 'Miami-Dade';
-      co = C.counties[cname];
-      if (!co || r.address?.RegionAbbr !== 'FL') throw new Error('That spot is outside Florida. Florida parcels come first. Other states are on the roadmap.');
+      const c = await countyAt(center);
+      cname = c.name; co = C.counties[cname]; lid = swfLayer(cname);
+      if (!co || !c.fl) throw new Error('That spot is outside Florida. Florida parcels come first. Other states are on the roadmap.');
+      // The water district copy has no sale dates outside Pasco, so hold time searches use the statewide roll there.
+      src = lid && !(f.held && !C.parcels.swf.withSales.includes(cname)) ? 'swf' : 'fl';
     }
     const w = where(f, src);
     let feats = [];
-    if (src === 'hc') {
-      status('Searching Hillsborough parcels…');
+    if (src === 'hc' || src === 'swf') {
+      const url = src === 'hc' ? C.parcels.hc.url : C.parcels.swf.url + '/' + lid;
+      const norm = src === 'hc' ? normHC : normSWF;
+      status(`Searching ${cname} parcels…`);
       const geomP = mi
         ? { geometry: { x: center.lng, y: center.lat, spatialReference: { wkid: 4326 } }, geometryType: 'esriGeometryPoint', distance: mi, units: 'esriSRUnit_StatuteMile' }
         : { geometry: envelope(), geometryType: 'esriGeometryEnvelope' };
       for (let off = 0; off < 3000; off += 1000) {
-        const j = await query(C.parcels.hc.url, { where: w, ...geomP, inSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: HC_F, returnGeometry: true, outSR: 4326, resultOffset: off, resultRecordCount: 1000, f: 'geojson' });
-        feats.push(...j.features.map(normHC));
-        status(`Searching Hillsborough parcels… ${feats.length} so far`);
+        const j = await query(url, { where: w, ...geomP, inSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: src === 'hc' ? HC_F : SWF_F, returnGeometry: true, outSR: 4326, resultOffset: off, resultRecordCount: 1000, orderByFields: 'OBJECTID', f: 'geojson' });
+        feats.push(...j.features.map(norm));
+        status(`Searching ${cname} parcels… ${feats.length} so far`);
         if (j.features.length < 1000) break;
       }
     } else {
@@ -332,7 +367,7 @@ function openParcel(p, extra) {
   <h2>${esc(p.site || 'No site address')}</h2>
   <div class="sub"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(useName(p))} · ${esc([p.city, p.zip].filter(Boolean).join(' '))}${p.county ? ' · ' + esc(p.county) + ' County' : ''}</div>
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
-  <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${isEntity(p.owner) ? `<a href="${sunbiz(p.owner)}" target="_blank" rel="noopener">Sunbiz owner lookup</a>` : ''}${p.src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">HCPA record</a><a href="https://publicaccess.hillsclerk.com/oripublicaccess/" target="_blank" rel="noopener">Clerk records</a>` : ''}</div>
+  <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${isEntity(p.owner) ? `<a href="${sunbiz(p.owner)}" target="_blank" rel="noopener">Sunbiz owner lookup</a>` : ''}${p.src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">HCPA record</a><a href="https://publicaccess.hillsclerk.com/oripublicaccess/" target="_blank" rel="noopener">Clerk records</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Property appraiser record</a>` : ''}</div>
   <div class="sec"><h3>Owner</h3><div class="rows">
     <div><span>Name</span>${esc(p.owner || '')}</div>
     <div><span>Mailing</span>${esc(p.mail || '')}</div>
@@ -347,9 +382,22 @@ function openParcel(p, extra) {
     <div class="actions" style="position:static;padding:0"><button class="btn pri" type="button" data-act="save">${saved ? 'Update' : 'Save'}</button>${saved ? '<button class="btn" type="button" data-act="unsave">Remove</button>' : ''}</div>
   </div></div>
   <p class="hint" style="margin-top:14px">Source: ${esc(C.parcels[p.src].name)}.${p.src === 'fl' ? ' The statewide roll updates once a year.' : ''}</p>`;
-  $('detail').hidden = false; $('detail').scrollTop = 0;
+  $('detail').hidden = false; if (!extra?.keepScroll) $('detail').scrollTop = 0;
   drawResults();
   siteChecks(p);
+  if (p.src === 'swf' && !p.saleYr && !p.saleTried) fillSale(p);
+}
+// The water district copy lacks sales for most counties. Borrow the last sale from the statewide roll.
+async function fillSale(p) {
+  p.saleTried = true;
+  const c = centroid(p); if (!c) return;
+  try {
+    const j = await query(C.parcels.fl.url, { geometry: { x: c.lng, y: c.lat, spatialReference: { wkid: 4326 } }, geometryType: 'esriGeometryPoint', inSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: 'SALE_YR1,SALE_MO1,SALE_PRC1,SALE_YR2,SALE_PRC2', returnGeometry: false }, 30000);
+    const a = j.features?.[0]?.attributes;
+    if (!a || !a.SALE_YR1) return;
+    p.saleYr = a.SALE_YR1; p.salePrc = a.SALE_PRC1; p.saleDate = (String(a.SALE_MO1 || '').trim() ? String(a.SALE_MO1).trim() + '/' : '') + a.SALE_YR1;
+    if (cur === p) { const sc = $('detail').scrollTop; const hits = $('hits')?.innerHTML; openParcel(p, hits ? [hits] : null); $('detail').scrollTop = sc; }
+  } catch { /* no sale info */ }
 }
 $('detail').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || !cur) return;
@@ -418,6 +466,7 @@ async function siteChecks(p) {
       put('comp', chk('info', 'Hillsborough competitive site' + (a.SiteType ? ': ' + esc(a.SiteType) : ''), esc([a.ACRES ? fmt(a.ACRES, 1) + ' ac' : '', a.UTL_WATER ? 'Water ' + a.UTL_WATER : '', a.UTL_SEWER ? 'Sewer ' + a.UTL_SEWER : '', a.UTL_OSRAIL ? 'Rail ' + a.UTL_OSRAIL : ''].filter(Boolean).join(' · '))));
     }).catch(() => { }));
   }
+  if (p.src === 'swf' && p.zoning) put('zon', chk('info', 'Zoning: ' + esc(p.zoning), 'From the county property appraiser. Confirm with the city or county zoning map.'));
   put('flood', chk('', 'Flood zone', 'Turn on FEMA flood zones in Layers to see it on the map.'));
   await Promise.allSettled(tasks);
 }
@@ -594,6 +643,6 @@ for (const o of C.overlays) if (active.has(o.id)) toggleOverlay(o, true);
 renderChips();
 writeF(store.get('filters', {}));
 drawResults(); renderSaved(); hint();
-$('srcHint').textContent = 'Hillsborough searches run in about a second. Other Florida counties use the statewide tax roll and take longer.';
-window.SS = { map, parse, where, run, results: () => results };
+$('srcHint').textContent = 'Fast search: Hillsborough, Pinellas, Pasco, Polk, Manatee, Sarasota and 10 more west central Florida counties. Other Florida counties use the statewide tax roll and take longer.';
+window.SS = { parcelAt, countyAt, identifyOverlays,  map, parse, where, run, results: () => results };
 })();

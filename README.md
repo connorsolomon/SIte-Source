@@ -25,6 +25,7 @@ A free prospecting map for commercial real estate. It pulls live public data str
 | Data | Source | Coverage | Speed |
 |---|---|---|---|
 | Parcels, owners, values, sales | Hillsborough County property appraiser | Hillsborough | About 1 second |
+| Parcels, owners, values, appraiser links | County appraisers via SWFWMD | Pinellas, Pasco, Polk, Manatee, Sarasota, Citrus, Hernando, Charlotte, DeSoto, Hardee, Highlands, Lake, Levy, Marion, Sumter | About 1 to 2 seconds. Sales fill in from the statewide roll |
 | Parcels, owners, values, sales | Florida DOR 2025 tax roll (DEP copy) | All of Florida | Click 3 to 4 s, search 10 to 40 s |
 | Wetlands | US Fish and Wildlife NWI | US | Fast |
 | ERP permits | Southwest Florida Water Management District | 16 counties | Fast, 6 AM to 10 PM |
@@ -57,7 +58,7 @@ This repo is private. GitHub Pages only works on private repos with a paid GitHu
 ## Roadmap
 
 1. Fast parcel search for Pinellas, Pasco, Polk and Manatee from their own property appraiser servers
-2. Our own statewide parcel index so every Florida county searches in about a second
+2. Our own statewide parcel index so the rest of Florida searches in about a second
 3. Hillsborough Clerk daily filings: lis pendens, mortgages and deeds matched to parcels
 4. Sunbiz bulk data: the people behind LLC owners
 5. FMCSA motor carriers mapped by address, for IOS and truck terminal tenants
