@@ -192,7 +192,7 @@ function loadIndex(co) {
         code, fullCode: '0' + code, bsf: a[ix.bsf] || null, ac: a[ix.ac] || null, yr: a[ix.yr] || null,
         jv: a[ix.jv] || null, land: a[ix.lv] || null, bldgVal: a[ix.jv] && a[ix.lv] ? a[ix.jv] - a[ix.lv] : null,
         saleYr: a[ix.sy] || null, saleDate: a[ix.sy] ? (sm ? sm + '/' : '') + a[ix.sy] : '', salePrc: a[ix.sp] || null, saleQ: a[ix.q],
-        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null
+        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null, saleMo: +sm || 0, mp: ix.mp != null ? a[ix.mp] : 0, vi: ix.vi != null ? a[ix.vi] : '', bk: ix.bk != null ? a[ix.bk] : ''
       };
     });
     const counts = new Map();
@@ -303,12 +303,13 @@ function renderChips(counts) {
   $('classChips').innerHTML = C.classes.filter(k => k.id !== 'res').map(k => `<button type="button" class="chip" data-c="${k.id}" aria-pressed="${F.classes.has(k.id)}"><i class="dot" style="background:${k.color}"></i>${esc(k.name)}${counts && counts[k.id] ? ` <small>${short(counts[k.id])}</small>` : ''}</button>`).join('');
 }
 $('classChips').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const id = b.dataset.c; F.classes.has(id) ? F.classes.delete(id) : F.classes.add(id); store.set('classes', [...F.classes]); renderChips(lastCounts); schedule(); };
-function readF() { const o = { classes: [...F.classes], area: F.area }; for (const k of FIELDS) o[k] = $(k).value.trim(); for (const k of CHECKS) o[k] = $(k).checked; return o; }
+function readF() { const o = { classes: [...F.classes], area: F.area, mode: F.mode || 'props' }; for (const k of FIELDS) o[k] = $(k).value.trim(); for (const k of CHECKS) o[k] = $(k).checked; return o; }
 function writeF(o) {
   for (const k of FIELDS) if (o[k] != null && $(k)) $(k).value = o[k];
   for (const k of CHECKS) if (o[k] != null) $(k).checked = !!o[k];
   if (o.classes) { F.classes = new Set(o.classes); renderChips(lastCounts); }
   if (o.area) setArea(o.area, true);
+  if (o.mode) setMode(o.mode, true);
 }
 for (const k of [...FIELDS, ...CHECKS]) $(k).addEventListener($(k).tagName === 'INPUT' && $(k).type !== 'checkbox' ? 'input' : 'change', () => { store.set('filters', readF()); if (k === 'radius') drawRing(); schedule(); });
 document.querySelectorAll('.presets').forEach(el => el.addEventListener('click', e => {
@@ -317,6 +318,13 @@ document.querySelectorAll('.presets').forEach(el => el.addEventListener('click',
   $(k + 'Min').value = a === '0' ? '' : a; $(k + 'Max').value = z || '';
   store.set('filters', readF()); schedule();
 }));
+function setMode(m, quiet) {
+  const was = F.mode; F.mode = m === 'comps' ? 'comps' : 'props';
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === F.mode));
+  document.body.classList.toggle('comps', F.mode === 'comps');
+  if (was !== F.mode) $('sort').value = F.mode === 'comps' ? 'sold' : 'score';
+  if (!quiet) { store.set('filters', readF()); if (results.length || everRan) applyFilters(); }
+}
 function setArea(a, quiet) {
   F.area = a;
   for (const b of document.querySelectorAll('[data-area]')) b.setAttribute('aria-pressed', String(b.dataset.area === a));
@@ -324,6 +332,7 @@ function setArea(a, quiet) {
   drawRing();
   if (!quiet) { store.set('filters', readF()); schedule(); }
 }
+$('modeSeg').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
 $('areaSeg').onclick = e => { const b = e.target.closest('[data-area]'); if (b) setArea(b.dataset.area); };
 $('county').innerHTML = '<option value="">Pick a county</option>' + Object.keys(C.counties).sort().map(n => `<option>${esc(n)}</option>`).join('');
 $('clearBtn').onclick = () => {
@@ -473,14 +482,37 @@ async function run(opts = {}) {
     if (again) { again = false; run({ auto: true }); }
   }
 }
+let compSrc = null, compCache = [];
+/** One record per sale. A sale that covered several parcels counts once, with their SF and acres added up. */
+function compsOf(list) {
+  if (compSrc === list) return compCache;
+  const groups = new Map();
+  for (const p of list) {
+    if (!(p.salePrc > 1000) || !p.saleYr) continue;
+    const k = p.mp && p.bk ? `${p.co}|${p.bk}|${p.salePrc}` : 'p|' + p.id;
+    const g = groups.get(k); if (g) g.push(p); else groups.set(k, [p]);
+  }
+  compCache = [...groups.values()].map(g => {
+    const top = g.reduce((a, b) => (b.bsf || 0) > (a.bsf || 0) ? b : a);
+    return { ...top, id: 'c:' + top.id, comp: true, parcels: g.length, bsf: g.reduce((t, p) => t + (p.bsf || 0), 0) || null, ac: Math.round(g.reduce((t, p) => t + (p.ac || 0), 0) * 100) / 100 || null };
+  });
+  compSrc = list;
+  return compCache;
+}
+const psfOf = p => p.salePrc > 1000 && p.bsf >= 500 && p.vi !== 'V' ? p.salePrc / p.bsf : 0;
+const pacOf = p => p.salePrc > 1000 && p.ac > 0.05 ? p.salePrc / p.ac : 0;
+const quart = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 function applyFilters(f = readF()) {
   f._zips = f.zipQ ? new Set(f.zipQ.split(/[\s,]+/).filter(Boolean).map(z => z.slice(0, 5))) : null;
   const codes = f.classes.length ? new Set(C.classes.filter(k => f.classes.includes(k.id)).flatMap(k => k.codes)) : null;
+  const comps = F.mode === 'comps';
+  if (comps) f = { ...f, qualOnly: true, soldFrom: f.soldFrom !== '' ? f.soldFrom : String(NOW_YR - 3), scoreMin: '' };
+  const src = comps ? compsOf(pool) : pool;
   // Counts per type for the chips, using every filter except type.
   const counts = {};
-  for (const p of pool) { const k = CLASS_OF[p.code]; if (k && matches(p, f, null)) counts[k.id] = (counts[k.id] || 0) + 1; }
+  for (const p of src) { const k = CLASS_OF[p.code]; if (k && matches(p, f, null)) counts[k.id] = (counts[k.id] || 0) + 1; }
   lastCounts = counts; renderChips(counts);
-  results = pool.filter(p => matches(p, f, codes));
+  results = src.filter(p => matches(p, f, codes));
   for (const p of results) scoreOf(p);
   drawResults();
 }
@@ -494,8 +526,8 @@ function liveMsg(n, s) { $('resInfo').textContent = n; $('runBtn').textContent =
 
 const SORTS = {
   score: p => -scoreOf(p), bsf: p => -(p.bsf || 0), ac: p => -(p.ac || 0), val: p => -(p.jv || 0),
-  held: p => p.saleYr || 0, sold: p => -(p.saleYr || 0), yr: p => -(p.yr || 0),
-  psf: p => -(p.salePrc > 1000 && p.bsf ? p.salePrc / p.bsf : 0)
+  held: p => p.saleYr || 0, sold: p => -((p.saleYr || 0) * 12 + (p.saleMo || 0)), yr: p => -(p.yr || 0),
+  psf: p => -psfOf(p), pac: p => -pacOf(p), price: p => -(p.salePrc || 0)
 };
 function sorted() { const k = SORTS[$('sort').value] || SORTS.score; return [...results].sort((a, b) => k(a) - k(b)); }
 let shown = 300;
@@ -505,22 +537,36 @@ function drawResults() {
     if (p.lat == null) continue;
     const k = classOf(p);
     const m = L.circleMarker([p.lat, p.lng], { renderer: resRenderer, radius: radiusPx(p), color: p.id === selId ? '#ffffff' : '#0b0f14', weight: p.id === selId ? 3 : 1.2, fillColor: k?.color || '#999', fillOpacity: .92 });
-    m.bindTooltip(`<b>${esc(p.site || p.pid)}</b><br>${esc([p.bsf ? fmt(p.bsf) + ' SF' : '', p.ac ? fmt(p.ac, 2) + ' ac' : '', useName(p)].filter(Boolean).join(' · '))}`, { direction: 'top', offset: [0, -6] });
+    m.bindTooltip(`<b>${esc(p.site || p.pid)}</b><br>${esc(p.comp ? [money(p.salePrc), p.saleDate, psfOf(p) ? '$' + fmt(psfOf(p)) + '/SF' : ''].filter(Boolean).join(' · ') : [p.bsf ? fmt(p.bsf) + ' SF' : '', p.ac ? fmt(p.ac, 2) + ' ac' : '', useName(p)].filter(Boolean).join(' · '))}`, { direction: 'top', offset: [0, -6] });
     m.on('click', e => { L.DomEvent.stop(e); openRec(p); });
     m.addTo(resLayer); markerOf.set(p.id, m);
   }
   const n = results.length;
   const sf = results.reduce((t, p) => t + (p.bsf || 0), 0), ac = results.reduce((t, p) => t + (p.ac || 0), 0);
-  if (everRan) liveMsg(n ? `${fmt(n)} properties` : 'No matches', n ? `${short(sf)} SF · ${fmt(ac, 0)} acres${poolLive ? '' : ` · ${fmt(pool.length)} parcels in the area`}` : 'Widen the area or loosen a filter.');
+  if (everRan && F.mode === 'comps') {
+    const ps = results.map(psfOf).filter(Boolean), pa = results.filter(p => !p.bsf || p.vi === 'V').map(pacOf).filter(Boolean);
+    liveMsg(n ? `${fmt(n)} sale${n > 1 ? 's' : ''}` : 'No sales', n ? [ps.length ? `Median $${fmt(quart(ps, .5))}/SF, middle half $${fmt(quart(ps, .25))} to $${fmt(quart(ps, .75))}` : '', pa.length ? `land median $${short(quart(pa, .5))}/ac` : ''].filter(Boolean).join(' · ') + `. Arm's length sales since ${readF().soldFrom || NOW_YR - 3}.` : 'Widen the area, the years or the size range.');
+  } else if (everRan) liveMsg(n ? `${fmt(n)} properties` : 'No matches', n ? `${short(sf)} SF · ${fmt(ac, 0)} acres${poolLive ? '' : ` · ${fmt(pool.length)} parcels in the area`}` : 'Widen the area or loosen a filter.');
   drawLegend();
   shown = 300; drawList();
 }
 function drawList() {
   const list = sorted();
-  $('results').innerHTML = list.length ? list.slice(0, shown).map(cardHtml).join('') + (list.length > shown ? `<li class="more"><button class="btn sm ghost" type="button" data-more>Show ${fmt(Math.min(300, list.length - shown))} more of ${fmt(list.length - shown)}</button></li>` : '')
+  const sum = F.mode === 'comps' && list.length && $('srcHint').textContent ? `<li class="sumrow">${esc($('srcHint').textContent)}</li>` : '';
+  $('results').innerHTML = list.length ? sum + list.slice(0, shown).map(cardHtml).join('') + (list.length > shown ? `<li class="more"><button class="btn sm ghost" type="button" data-more>Show ${fmt(Math.min(300, list.length - shown))} more of ${fmt(list.length - shown)}</button></li>` : '')
     : `<li class="empty">${everRan ? 'No properties match. Try a wider area or fewer filters.' : 'Pick an area and filters, then press Show properties.'}</li>`;
 }
+const MON = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function compHtml(p) {
+  const k = classOf(p), psf = psfOf(p), pac = pacOf(p);
+  return `<li><button type="button" class="card" data-id="${esc(p.id)}" aria-current="${p.id === selId}">
+    <span class="t"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(p.site || p.pid)}</span><span class="price">${money(p.salePrc)}</span>
+    <span class="u">${esc(useName(p))}${p.city ? ' · ' + esc(p.city) : ''}</span><span class="when">${p.saleMo ? MON[p.saleMo] + ' ' : ''}${p.saleYr}</span>
+    <span class="m">${psf ? `<b>$${fmt(psf)}</b><span>/SF</span>` : ''}${pac && (!p.bsf || p.vi === 'V') ? `<b>$${short(pac)}</b><span>/ac</span>` : ''}${p.bsf ? `<b>${fmt(p.bsf)}</b><span>SF</span>` : ''}${p.ac ? `<b>${fmt(p.ac, 2)}</b><span>ac</span>` : ''}${p.yr ? `<span>Built</span><b>${p.yr}</b>` : ''}</span>
+    <span class="o">Buyer ${esc(p.owner || '')}${p.parcels > 1 ? ` <span class="tag b">${p.parcels} parcels, one sale</span>` : ''}${p.vi === 'V' ? ' <span class="tag">Vacant at sale</span>' : ''}</span></button></li>`;
+}
 function cardHtml(p) {
+  if (p.comp) return compHtml(p);
   const k = classOf(p), s = scoreOf(p), held = p.saleYr ? NOW_YR - p.saleYr : null;
   return `<li><button type="button" class="card" data-id="${esc(p.id)}" aria-current="${p.id === selId}">
     <span class="t"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(p.site || p.pid)}</span><span class="score ${scoreCls(s)}" title="Prospect score">${s}</span>
@@ -543,7 +589,7 @@ function drawLegend() {
 }
 
 /* ---------- CSV ---------- */
-const COLS = [['Score', p => scoreOf(p)], ['Address', p => p.site], ['City', p => p.city], ['ZIP', p => p.zip], ['County', p => p.county], ['Parcel ID', p => p.pid], ['Use', p => useName(p)], ['Building SF', p => p.bsf], ['Acres', p => p.ac?.toFixed?.(2)], ['Year built', p => p.yr], ['Just value', p => p.jv], ['Land value', p => p.land], ['Last sale', p => p.saleDate], ['Sale price', p => p.salePrc], ['Sale $/SF', p => p.salePrc > 1000 && p.bsf ? Math.round(p.salePrc / p.bsf) : ''], ['Owner', p => p.owner], ['Owner type', p => OWNER_LABEL[ownerType(p.owner)] || ''], ['Mailing address', p => p.mail], ['Owner parcels in county', p => p.port], ['Latitude', p => p.lat?.toFixed?.(6)], ['Longitude', p => p.lng?.toFixed?.(6)], ['Status', p => p.status], ['Notes', p => p.notes]];
+const COLS = [['Score', p => scoreOf(p)], ['Address', p => p.site], ['City', p => p.city], ['ZIP', p => p.zip], ['County', p => p.county], ['Parcel ID', p => p.pid], ['Use', p => useName(p)], ['Building SF', p => p.bsf], ['Acres', p => p.ac?.toFixed?.(2)], ['Year built', p => p.yr], ['Just value', p => p.jv], ['Land value', p => p.land], ['Last sale', p => p.saleDate], ['Sale price', p => p.salePrc], ['Sale $/SF', p => psfOf(p) ? Math.round(psfOf(p)) : ''], ['Sale $/acre', p => pacOf(p) ? Math.round(pacOf(p)) : ''], ['Parcels in sale', p => p.parcels || 1], ['Vacant at sale', p => p.vi === 'V' ? 'Yes' : p.vi === 'I' ? 'No' : ''], ['Deed book/page', p => p.bk || ''], ['Owner', p => p.owner], ['Owner type', p => OWNER_LABEL[ownerType(p.owner)] || ''], ['Mailing address', p => p.mail], ['Owner parcels in county', p => p.port], ['Latitude', p => p.lat?.toFixed?.(6)], ['Longitude', p => p.lng?.toFixed?.(6)], ['Status', p => p.status], ['Notes', p => p.notes]];
 function csv(rows) { const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; return [COLS.map(c => c[0]).join(','), ...rows.map(p => COLS.map(c => q(c[1](p))).join(','))].join('\n'); }
 function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 $('csvBtn').onclick = () => results.length ? download(`site-source-${new Date().toLocaleDateString('en-CA')}.csv`, csv(sorted())) : toast('Run a search first.');
@@ -620,7 +666,7 @@ function openParcel(p, opt = {}) {
   </div>
   ${p.occ?.length ? `<div class="occ"><span class="olbl">Who's inside</span>${p.occ.slice(0, 8).map(o => `<div class="orow"><div><small class="osrc">${o[0] === 'epa' ? 'EPA facility' : 'Trucking company'}</small><b>${esc(o[1])}</b><span>${esc(o[2])}</span>${o[4] ? `<span>Officer ${esc(o[4])}</span>` : ''}</div>${o[3] ? `<a class="btn sm ghost" href="tel:${esc(o[3])}">${esc(fmtPhone(o[3]))}</a>` : ''}</div>`).join('')}${p.occ.length > 8 ? `<p class="hint">Plus ${p.occ.length - 8} more at this address.</p>` : ''}<p class="hint">Businesses registered at this address with FMCSA and EPA. Older EPA records can name a past occupant.</p></div>` : ''}
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
-  <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a></div>
+  <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a><a href="#" data-act="comps">Sale comps</a></div>
   ${fold(`Why it scores ${s}`, `<div class="reasons">${(p._reasons || []).map(([t, v]) => `<div><span>${esc(t)}</span><b>${v > 0 ? '+' : ''}${v}</b></div>`).join('') || '<span class="hint">No seller signals.</span>'}</div>`)}
   ${fold('Location', '<div id="loc"><div class="skel"></div></div>')}
   ${fold('Site checks', `<div id="checks">${p.geom ? '<div class="skel"></div>' : '<p class="hint">Loading the parcel outline…</p>'}</div>`)}
@@ -663,7 +709,15 @@ $('detail').addEventListener('click', async e => {
     setPin(L.latLng(c.lat, c.lng), cur.site || 'This parcel');
     const k = classOf(cur);
     const w = { classes: k ? [k.id] : [], bsfMin: cur.bsf ? Math.round(cur.bsf * 0.6 / 500) * 500 : '', bsfMax: cur.bsf ? Math.round(cur.bsf * 1.6 / 500) * 500 : '', acMin: !cur.bsf && cur.ac ? Math.round(cur.ac * 0.5 * 10) / 10 : '', acMax: !cur.bsf && cur.ac ? Math.round(cur.ac * 2 * 10) / 10 : '', radius: '3' };
-    writeF(w); setArea('radius', true); store.set('filters', readF()); run();
+    writeF({ ...w, mode: 'props' }); setArea('radius', true); store.set('filters', readF()); run();
+  }
+  if (a === 'comps') {
+    e.preventDefault();
+    const c = centroid(cur); if (!c) return;
+    setPin(L.latLng(c.lat, c.lng), cur.site || 'This parcel');
+    const k = classOf(cur);
+    writeF({ ...readF(), mode: 'comps', classes: k ? [k.id] : [], bsfMin: cur.bsf ? Math.round(cur.bsf * 0.5 / 500) * 500 : '', bsfMax: cur.bsf ? Math.round(cur.bsf * 2 / 500) * 500 : '', acMin: !cur.bsf && cur.ac ? Math.round(cur.ac * 0.4 * 10) / 10 : '', acMax: !cur.bsf && cur.ac ? Math.round(cur.ac * 2.5 * 10) / 10 : '', yrMin: '', yrMax: '', jvMin: '', jvMax: '', soldFrom: String(NOW_YR - 3), soldTo: '', held: '', owner: '', port: '', ownerQ: '', zipQ: '', scoreMin: '', oos: false, absentee: false, hasTruck: false, hasEpa: false, radius: '5' });
+    setArea('radius', true); store.set('filters', readF()); run();
   }
   const pb = e.target.closest('[data-port]');
   if (pb) { const r = portCache.get(cur.owner)?.[+pb.dataset.port]; if (r) { map.setView([r.lat, r.lng], 17); status('Loading parcel…'); const p2 = await parcelAt(L.latLng(r.lat, r.lng)).catch(() => null); status(''); if (p2) openParcel(p2); } }
@@ -898,7 +952,7 @@ function parse(s) {
   if (/out of state/.test(t)) { f.oos = true; hit = true; }
   if ((m = t.match(/(?:owned|held)\s*(?:for\s*)?(\d+)\+?\s*(?:years?|yrs?)/))) { f.held = String([5, 10, 15, 20, 30].reduce((a, b) => +m[1] >= b ? b : a, 5)); hit = true; }
   if ((m = t.match(/sold (?:in the )?(?:last|past)\s*(\d+)\s*(?:years?|yrs?)/))) { f.soldFrom = String(NOW_YR - +m[1]); hit = true; }
-  if (/\bcomps?\b/.test(t)) { f.qualOnly = true; if (!f.soldFrom) f.soldFrom = String(NOW_YR - 3); hit = true; }
+  if (/\b(comps?|sale comps|recent sales|sold properties)\b/.test(t)) { f.mode = 'comps'; if (!f.soldFrom) f.soldFrom = String(NOW_YR - 3); hit = true; }
   if (/\b(motivated|likely sellers?|prospects?)\b/.test(t)) { f.scoreMin = '55'; hit = true; }
   if ((m = t.match(/within\s*(\d+(?:\.\d+)?)\s*(?:mi|miles?)/))) { f.radius = +m[1]; hit = true; }
   let loc = '';
@@ -926,7 +980,7 @@ async function submitQuery(s) {
   try {
     if (!hit) { status('Finding that place…'); const c = await locate(s); status(''); if (!c) { toast('Could not find that place.'); return; } await goTo(c); return; }
     const prev = readF();
-    writeF({ ...prev, bsfMin: f.bsfMin ?? '', bsfMax: f.bsfMax ?? '', acMin: f.acMin ?? '', acMax: f.acMax ?? '', owner: f.owner ?? prev.owner, held: f.held ?? prev.held, oos: f.oos ?? prev.oos, soldFrom: f.soldFrom ?? prev.soldFrom, qualOnly: f.qualOnly ?? prev.qualOnly, scoreMin: f.scoreMin ?? prev.scoreMin, classes: f.classes ?? prev.classes });
+    writeF({ ...prev, bsfMin: f.bsfMin ?? '', bsfMax: f.bsfMax ?? '', acMin: f.acMin ?? '', acMax: f.acMax ?? '', owner: f.owner ?? prev.owner, held: f.held ?? prev.held, oos: f.oos ?? prev.oos, soldFrom: f.soldFrom ?? prev.soldFrom, qualOnly: f.qualOnly ?? prev.qualOnly, scoreMin: f.scoreMin ?? prev.scoreMin, classes: f.classes ?? prev.classes, mode: f.mode || 'props' });
     const cm = loc.match(/^(.+?)\s+county\b/i);
     const cname = cm && Object.keys(C.counties).find(n => n.toLowerCase().replace('.', '') === cm[1].toLowerCase().replace('.', '').replace(/^saint /, 'st '));
     if (cname && !f.radius) { $('county').value = cname; setArea('county', true); }

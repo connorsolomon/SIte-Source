@@ -27,6 +27,10 @@
 
   <aside class="side" id="side">
     <section class="pane" id="pane-filter">
+      <div class="seg mode" id="modeSeg">
+        <button type="button" data-mode="props" aria-pressed="true">Properties</button>
+        <button type="button" data-mode="comps" aria-pressed="false">Sale comps</button>
+      </div>
       <div class="seg" id="areaSeg">
         <button type="button" data-area="view" aria-pressed="true">Map view</button>
         <button type="button" data-area="radius" aria-pressed="false">Radius</button>
@@ -85,7 +89,7 @@
         <button class="btn sm ghost" type="button" data-go="filter">Filters</button>
         <span id="resInfo"></span>
         <select id="sort" aria-label="Sort results">
-          <option value="score">Best prospects</option><option value="bsf">Largest building</option><option value="ac">Most acres</option><option value="held">Longest held</option><option value="sold">Recently sold</option><option value="val">Highest value</option>
+          <option value="score">Best prospects</option><option value="bsf">Largest building</option><option value="ac">Most acres</option><option value="held">Longest held</option><option value="sold">Recently sold</option><option value="val">Highest value</option><option value="psf">Highest sale $/SF</option><option value="pac">Highest sale $/acre</option><option value="price">Highest price</option>
         </select>
         <button class="btn sm ghost" id="csvBtn" type="button" title="Export CSV">CSV</button>
       </div>

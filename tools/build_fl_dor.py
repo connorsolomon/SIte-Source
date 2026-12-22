@@ -19,7 +19,7 @@ API = HOST + "/property/dataportal/_api/web/GetFolderByServerRelativeUrl('{}')/F
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT = os.path.join(ROOT, 'data', 'fl')
 CACHE = os.environ.get('DOR_CACHE', os.path.join(ROOT, '.cache', 'dor'))
-COLS = ['pid','use','own','oa','oc','os','oz','site','city','zip','jv','lv','ac','bsf','yr','sp','sy','sm','q','nb','sp2','sy2','lat','lng']
+COLS = ['pid','use','own','oa','oc','os','oz','site','city','zip','jv','lv','ac','bsf','yr','sp','sy','sm','q','nb','sp2','sy2','lat','lng','mp','vi','bk']
 ST = {'ALABAMA':'AL','ARIZONA':'AZ','ARKANSAS':'AR','CALIFORNIA':'CA','COLORADO':'CO','CONNECTICUT':'CT','DELAWARE':'DE','FLORIDA':'FL','GEORGIA':'GA','ILLINOIS':'IL','INDIANA':'IN','IOWA':'IA','KENTUCKY':'KY','LOUISIANA':'LA','MARYLAND':'MD','MASSACHUSETTS':'MA','MICHIGAN':'MI','MINNESOTA':'MN','MISSISSIPPI':'MS','MISSOURI':'MO','NEW JERSEY':'NJ','NEW YORK':'NY','NORTH CAROLINA':'NC','OHIO':'OH','PENNSYLVANIA':'PA','SOUTH CAROLINA':'SC','TENNESSEE':'TN','TEXAS':'TX','VIRGINIA':'VA','WASHINGTON':'WA','WISCONSIN':'WI'}
 PIN_NAME = {'dade': 'miamidade', 'saintjohns': 'stjohns', 'saintlucie': 'stlucie'}
 
@@ -94,7 +94,8 @@ def rows(nal_zip, pts):
             out.append([g('PARCEL_ID'), use, g('OWN_NAME'), ' '.join(filter(None, [g('OWN_ADDR1'), g('OWN_ADDR2')])), g('OWN_CITY'), st, num(g('OWN_ZIPCD')[:5]),
                         g('PHY_ADDR1'), g('PHY_CITY'), num(g('PHY_ZIPCD')[:5]), num(g('JV')), num(g('LND_VAL')), round(num(g('LND_SQFOOT')) / 43560, 2),
                         num(g('TOT_LVG_AREA')), num(g('ACT_YR_BLT')), num(g('SALE_PRC1')), num(g('SALE_YR1')), g('SALE_MO1'), g('QUAL_CD1'), num(g('NO_BULDNG')),
-                        num(g('SALE_PRC2')), num(g('SALE_YR2')), p[0], p[1]])
+                        num(g('SALE_PRC2')), num(g('SALE_YR2')), p[0], p[1],
+                        1 if g('MULTI_PAR_SAL1') else 0, g('VI_CD1'), '/'.join(filter(None, [g('OR_BOOK1'), g('OR_PAGE1'), g('CLERK_NO1')]))])
     return out, miss
 
 
