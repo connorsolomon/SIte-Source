@@ -128,9 +128,10 @@ $('layersBtn').onclick = () => { const el = $('layers'); el.hidden = !el.hidden;
 const ENTITY = ['LLC', ' INC', 'CORP', 'LTD', 'TRUST', ' LP', 'L P', 'LLP', 'COMPANY', ' CO ', 'HOLDING', 'PROPERT', 'PARTNERS', 'INVEST', 'ASSOC', 'BANK', 'REALTY', 'GROUP', 'ENTERPRISE', 'FUND', 'CAPITAL', 'VENTURE', 'DEVELOP', 'LIMITED', 'MANAGEMENT'];
 const GOV = /\b(COUNTY|CITY OF|STATE OF|BOARD OF|SCHOOL BOARD|UNITED STATES|AUTHORITY|DISTRICT|TOWN OF|VILLAGE OF|DEPT|DEPARTMENT|TIITF|TRUSTEES OF THE INTERNAL)\b/;
 const CORP = /\b(LLC|L L C|INC|CORP|CORPORATION|LP|LLLP|LLP|LTD|PLLC|PA)\b/;
-const TRUST = /\b(TRUST|TRUSTEE|TR|ESTATE|EST OF|HEIRS|LIVING|REVOCABLE|REV|LIFE ESTATE|DECEASED)\b/;
+const TRUST = /\b(TRUST|TRUSTS|TRUSTEE|TRUSTEES|TRS|TR|ESTATE|EST OF|HEIRS|LIVING|REVOCABLE|REV|LIFE ESTATE|DECEASED)\b/;
 const isEntity = n => { const u = ' ' + String(n || '').toUpperCase() + ' '; return ENTITY.some(w => u.includes(w)); };
 const ownerType = n => { const u = String(n || '').toUpperCase(); if (!u) return ''; if (GOV.test(u)) return 'gov'; if (CORP.test(u)) return 'entity'; if (TRUST.test(u.replace(/REAL ESTATE/g, ''))) return 'trust'; return isEntity(u) ? 'entity' : 'person'; };
+const fmtPhone = v => { const d = String(v).replace(/\D/g, ''); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)} ${d.slice(6)}` : v; };
 const OWNER_LABEL = { gov: 'Government owner', trust: 'Trust or estate', entity: 'Company owner', person: 'Individual owner' };
 const normCity = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '');
 
@@ -176,7 +177,7 @@ const idxCache = new Map();
 function loadIndex(co) {
   if (idxCache.has(co)) return idxCache.get(co);
   const pr = (async () => {
-    const r = await fetch(C.index + co + '.json');
+    const [r, occ] = await Promise.all([fetch(C.index + co + '.json'), fetch(C.index + 'occ/' + co + '.json').then(x => x.ok ? x.json() : {}).catch(() => ({}))]);
     if (!r.ok) throw new Error('missing');
     const j = await r.json();
     const ix = Object.fromEntries(j.cols.map((c, i) => [c, i]));
@@ -191,7 +192,7 @@ function loadIndex(co) {
         code, fullCode: '0' + code, bsf: a[ix.bsf] || null, ac: a[ix.ac] || null, yr: a[ix.yr] || null,
         jv: a[ix.jv] || null, land: a[ix.lv] || null, bldgVal: a[ix.jv] && a[ix.lv] ? a[ix.jv] - a[ix.lv] : null,
         saleYr: a[ix.sy] || null, saleDate: a[ix.sy] ? (sm ? sm + '/' : '') + a[ix.sy] : '', salePrc: a[ix.sp] || null, saleQ: a[ix.q],
-        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng]
+        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null
       };
     });
     const counts = new Map();
@@ -297,7 +298,7 @@ map.on('contextmenu', e => { setPin(e.latlng, 'Dropped pin'); setArea('radius');
 /* ---------- filters ---------- */
 const F = { classes: new Set(store.get('classes', ['ind'])), area: 'view' };
 const FIELDS = ['bsfMin', 'bsfMax', 'acMin', 'acMax', 'yrMin', 'yrMax', 'cover', 'jvMin', 'jvMax', 'soldFrom', 'soldTo', 'held', 'owner', 'port', 'ownerQ', 'zipQ', 'scoreMin', 'radius', 'county'];
-const CHECKS = ['qualOnly', 'oos', 'absentee'];
+const CHECKS = ['qualOnly', 'oos', 'absentee', 'hasTruck'];
 function renderChips(counts) {
   $('classChips').innerHTML = C.classes.filter(k => k.id !== 'res').map(k => `<button type="button" class="chip" data-c="${k.id}" aria-pressed="${F.classes.has(k.id)}"><i class="dot" style="background:${k.color}"></i>${esc(k.name)}${counts && counts[k.id] ? ` <small>${short(counts[k.id])}</small>` : ''}</button>`).join('');
 }
@@ -354,6 +355,7 @@ function matches(p, f, codes) {
   }
   if (f.owner && ownerType(p.owner) !== f.owner) return false;
   if (f.oos && !(p.mailState && p.mailState !== 'FL')) return false;
+  if (f.hasTruck && !p.occ?.some(o => o[0] === 'fmcsa')) return false;
   if (f.absentee && !(p.mailState && p.mailState !== 'FL') && !(p.mailCity && p.city && normCity(p.mailCity) !== normCity(p.city))) return false;
   if (f.port && p.port != null) { if (f.port === '1' && p.port !== 1) return false; if (f.port === '2-5' && (p.port < 2 || p.port > 5)) return false; if (f.port === '6' && p.port < 6) return false; }
   if (f.ownerQ && !String(p.owner || '').toUpperCase().includes(f.ownerQ.toUpperCase())) return false;
@@ -448,7 +450,7 @@ async function run(opts = {}) {
     const list = await loadCountyList();
     let all = [];
     let liveUsed = false;
-    if (key === poolKey) { applyFilters(f); return; }
+    if (key === poolKey) { applyFilters(f); if (!opts.auto) tab('results'); return; }
     for (const co of cos) {
       if (list[co]) {
         status(idxCache.has(co) ? '' : `Loading ${COUNTY_OF[co]} County…`);
@@ -523,7 +525,7 @@ function cardHtml(p) {
     <span class="t"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(p.site || p.pid)}</span><span class="score ${scoreCls(s)}" title="Prospect score">${s}</span>
     <span class="u">${esc(useName(p))}${p.city ? ' · ' + esc(p.city) : ''}</span><span></span>
     <span class="m">${p.bsf ? `<b>${fmt(p.bsf)}</b><span>SF</span>` : ''}${p.ac ? `<b>${fmt(p.ac, 2)}</b><span>ac</span>` : ''}${p.yr ? `<span>Built</span><b>${p.yr}</b>` : ''}${held != null ? `<span>Held</span><b>${held}y</b>` : ''}</span>
-    <span class="o">${esc(p.owner || '')}</span></button></li>`;
+    <span class="o">${esc(p.owner || '')}${p.occ?.length ? ` <span class="tag g">${p.occ.length} carrier${p.occ.length > 1 ? 's' : ''} inside</span>` : ''}</span></button></li>`;
 }
 $('results').onclick = e => {
   if (e.target.closest('[data-more]')) { shown += 300; drawList(); return; }
@@ -615,6 +617,7 @@ function openParcel(p, opt = {}) {
     ${llc ? `<div class="llc"><div><b>This owner is a company.</b><span>Sunbiz shows the officers, managers and registered agent behind it.</span></div><a class="btn sm pri" href="${sunbiz(p.owner)}" target="_blank" rel="noopener">Find the people</a></div>` : ''}
     <div id="port"></div>
   </div>
+  ${p.occ?.length ? `<div class="occ"><span class="olbl">Who's inside</span>${p.occ.slice(0, 8).map(o => `<div class="orow"><div><b>${esc(o[1])}</b><span>${esc(o[2])}</span>${o[4] ? `<span>Officer ${esc(o[4])}</span>` : ''}</div>${o[3] ? `<a class="btn sm ghost" href="tel:${esc(o[3])}">${esc(fmtPhone(o[3]))}</a>` : ''}</div>`).join('')}${p.occ.length > 8 ? `<p class="hint">Plus ${p.occ.length - 8} more carriers at this address.</p>` : ''}<p class="hint">Trucking companies registered at this address with FMCSA.</p></div>` : ''}
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
   <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a></div>
   ${fold(`Why it scores ${s}`, `<div class="reasons">${(p._reasons || []).map(([t, v]) => `<div><span>${esc(t)}</span><b>${v > 0 ? '+' : ''}${v}</b></div>`).join('') || '<span class="hint">No seller signals.</span>'}</div>`)}

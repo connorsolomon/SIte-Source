@@ -210,3 +210,9 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .detail .kv>div{flex:1 1 30%}
 .dhead h2,.dhead .sub{padding-right:64px}
 .llc .btn{flex:0 0 auto;white-space:nowrap}
+
+.occ{margin:8px 0 4px;padding:12px 14px;border:1px solid var(--line2);border-radius:14px;background:var(--panel2);display:grid;gap:8px}
+.orow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid var(--line)}
+.olbl+.orow{border-top:0;padding-top:0}
+.orow div{display:grid;font-size:12px;gap:1px}.orow b{font-size:13px}.orow span{color:var(--mut)}
+.orow .btn{flex:0 0 auto;white-space:nowrap}
