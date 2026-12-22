@@ -229,3 +229,13 @@ body.comps #pane-filter .lbl:has(+ #scoreMin),body.comps #scoreMin{display:none}
 .rrow div{display:grid;gap:2px;justify-items:start}.rrow span:not(.tag){color:var(--ink)}.rrow small{color:var(--mut)}
 .rdate{color:var(--mut);font-variant-numeric:tabular-nums}
 .tag.bad{background:rgba(255,92,92,.16);color:#ff8a8a}
+
+.rchips .chip{min-height:30px;padding:0 12px}
+.chip[data-r][aria-pressed=true]{background:var(--acc);color:#04140c;border-color:var(--acc);font-weight:600}
+.linkbtn{border:0;background:none;color:var(--acc);padding:0;font:inherit;text-decoration:underline;cursor:pointer}
+#pinHint b{color:var(--ink);font-weight:500}
+.aroundrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.aroundrow span{font-size:12px;color:var(--mut);margin-right:2px}
+.aroundrow .chip{min-height:28px;padding:0 10px;font-size:12px}
+.aroundrow .chip:hover{border-color:var(--acc);color:var(--ink)}
+.presets{margin-top:2px}

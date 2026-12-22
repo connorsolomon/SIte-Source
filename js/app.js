@@ -287,17 +287,31 @@ const centroid = p => { if (p.lat != null && !p.geom) return { lat: p.lat, lng: 
 
 /* ---------- pin ---------- */
 let pin = null, pinLabel = '', ring = null;
-const pinIcon = L.divIcon({ className: '', html: '<svg width="30" height="40" viewBox="0 0 30 40" style="fill:initial;stroke:initial"><path d="M15 39s13-15.5 13-24.5A13 13 0 0 0 2 14.5C2 23.5 15 39 15 39z" fill="#19d38a" stroke="#0b0f14" stroke-width="2.5"/><circle cx="15" cy="14.5" r="5" fill="#0b0f14"/></svg>', iconSize: [30, 40], iconAnchor: [15, 39] });
 function setPin(ll, label) {
-  if (pin) pin.setLatLng(ll); else pin = L.marker(ll, { icon: pinIcon, draggable: true, zIndexOffset: 1000 }).addTo(map).on('dragend', () => { pinLabel = 'Dropped pin'; drawRing(); hint(); if (F.area === 'radius') schedule(); });
-  pinLabel = label || 'Dropped pin'; drawRing(); hint();
+  if (pin) pin.setLatLng(ll); else pin = L.circleMarker(ll, { radius: 6, color: '#0b0f14', weight: 2, fillColor: '#19d38a', fillOpacity: 1, interactive: false }).addTo(map);
+  pinLabel = label || 'This spot'; drawRing(); hint();
 }
 function drawRing() {
   if (ring) { map.removeLayer(ring); ring = null; }
   if (pin && F.area === 'radius') ring = L.circle(pin.getLatLng(), { radius: +$('radius').value * 1609.34, color: '#19d38a', weight: 2, dashArray: '6 6', fillOpacity: .04, interactive: false }).addTo(map);
 }
-function hint() { $('pinHint').textContent = pin ? `Center: ${pinLabel}. Drag the pin or right click the map to move it.` : 'Search an address or right click the map to drop the pin.'; }
-map.on('contextmenu', e => { setPin(e.latlng, 'Dropped pin'); setArea('radius'); });
+function hint() {
+  $('pinHint').innerHTML = `Around <b>${esc(pin ? pinLabel : 'the map center')}</b>. Search an address, or open any property and pick a distance. <button type="button" class="linkbtn" id="useCenter">Use map center</button>`;
+  for (const b of document.querySelectorAll('[data-r]')) b.setAttribute('aria-pressed', String(b.dataset.r === $('radius').value));
+}
+function around(ll, label, r) {
+  setPin(ll, label);
+  if (r) $('radius').value = String(r);
+  setArea('radius', true); store.set('filters', readF()); run();
+}
+map.on('contextmenu', e => around(e.latlng, 'the spot you picked'));
+$('radiusRow').addEventListener('click', e => {
+  if (e.target.closest('#useCenter')) { around(map.getCenter(), 'the map center'); return; }
+  const b = e.target.closest('[data-r]'); if (!b) return;
+  $('radius').value = b.dataset.r; hint(); drawRing(); store.set('filters', readF());
+  if (!pin) setPin(map.getCenter(), 'the map center');
+  run({ auto: !everRan ? false : true });
+});
 
 /* ---------- filters ---------- */
 const F = { classes: new Set(store.get('classes', ['ind'])), area: 'view' };
@@ -453,7 +467,7 @@ let running = false, again = false;
 async function run(opts = {}) {
   if (running) { again = true; return; }
   const f = readF();
-  if (f.area === 'radius' && !pin) { if (!opts.auto) toast('Drop a pin first. Search an address or right click the map.'); return; }
+  if (f.area === 'radius' && !pin) setPin(map.getCenter(), 'the map center');
   if (f.area === 'county' && !f.county) { if (!opts.auto) toast('Pick a county.'); return; }
   if (f.area === 'view' && map.getZoom() < 9) { liveMsg('Zoom in closer', 'Map view search works at city scale. Or pick County or Radius above.'); if (!opts.auto) toast('Zoom in, or switch the area to County or Radius.'); return; }
   running = true; everRan = true; $('runBtn').disabled = true;
@@ -482,7 +496,7 @@ async function run(opts = {}) {
     if (!opts.auto) { tab('results'); if (f.area === 'radius' && ring) map.fitBounds(ring.getBounds(), { padding: [20, 20] }); }
     if (f.area === 'county' && !opts.auto && pool.length) { const lb = L.latLngBounds(pool.map(p => [p.lat, p.lng])); map.fitBounds(lb, { padding: [20, 20] }); }
   } catch (e) {
-    status(''); toast(e.message || 'Search failed. Try again.'); liveMsg('Search did not finish', e.message || 'Try again in a moment.');
+    status(''); if (!opts.auto) toast(e.message || 'Search failed. Try again.'); liveMsg('Search did not finish', e.message || 'Try again in a moment.');
   } finally {
     running = false; $('runBtn').disabled = false;
     if (again) { again = false; run({ auto: true }); }
@@ -525,7 +539,7 @@ function applyFilters(f = readF()) {
 let sTimer2 = null;
 function schedule() { if (!everRan) return; clearTimeout(sTimer2); sTimer2 = setTimeout(() => run({ auto: true }), 350); }
 let moveTimer = null;
-function onMove() { if (!everRan || F.area !== 'view') return; clearTimeout(moveTimer); moveTimer = setTimeout(() => run({ auto: true }), 400); }
+function onMove() { if (F.area !== 'view' || map.getZoom() < 11) return; clearTimeout(moveTimer); moveTimer = setTimeout(() => run({ auto: true }), 400); }
 $('runBtn').onclick = () => run();
 
 function liveMsg(n, s) { $('resInfo').textContent = n; $('runBtn').textContent = /^\d/.test(n) ? 'Show ' + n : 'Show properties'; $('srcHint').textContent = s || ''; }
@@ -674,6 +688,7 @@ function openParcel(p, opt = {}) {
   ${p.rec?.length ? `<div class="occ recs"><span class="olbl">Clerk recordings under this owner</span>${p.rec.slice(0, 10).map(r => `<div class="rrow"><span class="rdate">${esc(r[0])}</span><div><span class="tag ${recTag(r[1])}">${esc(r[1])}</span>${r[2] ? ` <b>${money(r[2])}</b>` : ''}${r[3] ? `<span>${esc(r[3])}</span>` : ''}${r[4] ? `<small>${esc(r[4])}</small>` : ''}<small>Instrument ${esc(r[5])}</small></div></div>`).join('')}${p.rec.length > 10 ? `<p class="hint">Plus ${p.rec.length - 10} older recordings.</p>` : ''}<p class="hint">Matched to the owner's name in the Hillsborough Clerk's daily index. A recording can cover the owner's other property. <a href="https://publicaccess.hillsclerk.com/oripublicaccess/" target="_blank" rel="noopener">Open clerk search</a></p></div>` : ''}
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
   <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a><a href="#" data-act="comps">Sale comps</a></div>
+  <div class="aroundrow"><span>Search around here</span>${[1, 3, 5, 10].map(r => `<button type="button" class="chip" data-act="around" data-ar="${r}">${r} mi</button>`).join('')}</div>
   ${fold(`Why it scores ${s}`, `<div class="reasons">${(p._reasons || []).map(([t, v]) => `<div><span>${esc(t)}</span><b>${v > 0 ? '+' : ''}${v}</b></div>`).join('') || '<span class="hint">No seller signals.</span>'}</div>`)}
   ${fold('Location', '<div id="loc"><div class="skel"></div></div>')}
   ${fold('Site checks', `<div id="checks">${p.geom ? '<div class="skel"></div>' : '<p class="hint">Loading the parcel outline…</p>'}</div>`)}
@@ -717,6 +732,11 @@ $('detail').addEventListener('click', async e => {
     const k = classOf(cur);
     const w = { classes: k ? [k.id] : [], bsfMin: cur.bsf ? Math.round(cur.bsf * 0.6 / 500) * 500 : '', bsfMax: cur.bsf ? Math.round(cur.bsf * 1.6 / 500) * 500 : '', acMin: !cur.bsf && cur.ac ? Math.round(cur.ac * 0.5 * 10) / 10 : '', acMax: !cur.bsf && cur.ac ? Math.round(cur.ac * 2 * 10) / 10 : '', radius: '3' };
     writeF({ ...w, mode: 'props' }); setArea('radius', true); store.set('filters', readF()); run();
+  }
+  if (a === 'around') {
+    const c = centroid(cur); if (!c) return;
+    around(L.latLng(c.lat, c.lng), cur.site || 'this property', b.dataset.ar);
+    return;
   }
   if (a === 'comps') {
     e.preventDefault();
@@ -896,11 +916,40 @@ map.on('click', async e => {
   try {
     const [p, hits] = await Promise.all([parcelAt(e.latlng).catch(() => null), identifyOverlays(e.latlng)]);
     status('');
-    if (p) { const m = results.find(r => r.pid === p.pid); if (m) { p.port = m.port; p.occ = m.occ; p.rec = m.rec; } openParcel(p, { hits }); }
-    else if (hits.length) { cur = null; highlight(null); $('detail').innerHTML = `<div class="dhead"><button class="x" type="button" data-act="close" aria-label="Close">×</button><h2>This spot</h2></div><div class="dbody"><div class="sec">${hits.join('')}</div></div>`; $('detail').hidden = false; }
+    if (p) {
+      const m = results.find(r => r.pid === p.pid); if (m) mergeIdx(p, m);
+      openParcel(p, { hits });
+      if (!m) indexAt(e.latlng, p.pid).then(r => { if (r && cur === p) { mergeIdx(p, r); openParcel(p, { hits, keep: true }); } });
+      return;
+    }
+    const r = await indexAt(e.latlng);
+    if (r) { openRec(r); return; }
+    if (hits.length) { cur = null; highlight(null); $('detail').innerHTML = `<div class="dhead"><button class="x" type="button" data-act="close" aria-label="Close">×</button><h2>This spot</h2></div><div class="dbody"><div class="sec">${hits.join('')}</div></div>`; $('detail').hidden = false; }
     else toast('No parcel here. Florida parcels only for now.');
   } catch { status(''); toast('Lookup failed. Try again.'); }
 });
+
+const pkey = v => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+function mergeIdx(p, r) {
+  for (const k of ['port', 'occ', 'rec', 'mp', 'vi', 'bk', 'saleMo']) if (p[k] == null && r[k] != null) p[k] = r[k];
+  if (!p.salePrc && r.salePrc) { p.salePrc = r.salePrc; p.saleYr = r.saleYr; p.saleDate = r.saleDate; p.saleQ = r.saleQ; }
+  if (!p.mail && r.mail) { p.mail = r.mail; p.mailState = r.mailState; p.mailCity = r.mailCity; }
+}
+/** The index record at a spot: same parcel ID if we know it, else the nearest center point within 60 meters. */
+async function indexAt(ll, pid) {
+  const list = await loadCountyList().catch(() => ({}));
+  const cos = Object.entries(list).filter(([, v]) => v.b && ll.lng >= v.b[0] && ll.lng <= v.b[2] && ll.lat >= v.b[1] && ll.lat <= v.b[3]).map(([k]) => +k);
+  let best = null, bd = Infinity; const want = pid && pkey(pid);
+  for (const co of cos) {
+    let recs; try { recs = await loadIndex(co); } catch { continue; }
+    for (const r of recs) {
+      if (want && pkey(r.pid) === want) return r;
+      if (r.lat == null || Math.abs(r.lat - ll.lat) > .002 || Math.abs(r.lng - ll.lng) > .002) continue;
+      const d = map.distance(ll, [r.lat, r.lng]); if (d < bd) { bd = d; best = r; }
+    }
+  }
+  return bd < 60 ? best : null;
+}
 
 /* ---------- saved prospects ---------- */
 const savedList = () => store.get('saved', []);
@@ -974,6 +1023,7 @@ async function locate(text) {
 async function goTo(cand, label) {
   const ll = L.latLng(cand.location.y, cand.location.x);
   setPin(ll, label || cand.address);
+  if (F.area === 'radius') run({ auto: true });
   const t = cand.attributes?.Addr_type || '';
   if (/Postal|Locality|City|Subregion|Region|Zone/i.test(t) && cand.extent) { map.fitBounds([[cand.extent.ymin, cand.extent.xmin], [cand.extent.ymax, cand.extent.xmax]]); return; }
   map.setView(ll, 18);
@@ -1049,5 +1099,6 @@ loadCountyList().then(l => { const n = Object.keys(l).length; $('srcHint').textC
 const qs = new URLSearchParams(location.search);
 if (qs.get('q')) { $('q').value = qs.get('q'); submitQuery(qs.get('q')); }
 else if (qs.get('county') && C.counties[qs.get('county')]) { $('county').value = qs.get('county'); setArea('county', true); run(); }
+else if (F.area === 'view' && map.getZoom() >= 11) run({ auto: true });
 window.SS = { map, parse, run, results: () => results, pool: () => pool, parcelAt, countyAt, loadIndex, scoreOf };
 })();

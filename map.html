@@ -37,8 +37,9 @@
         <button type="button" data-area="county" aria-pressed="false">County</button>
       </div>
       <div id="radiusRow" class="row" hidden>
-        <select id="radius" aria-label="Radius"><option value="0.5">Half mile</option><option value="1">1 mile</option><option value="3" selected>3 miles</option><option value="5">5 miles</option><option value="10">10 miles</option><option value="25">25 miles</option></select>
-        <p class="hint" id="pinHint">Search an address or right click the map to drop the pin.</p>
+        <div class="chips rchips"><button type="button" class="chip" data-r="0.5" aria-pressed="false">½ mi</button><button type="button" class="chip" data-r="1" aria-pressed="false">1 mi</button><button type="button" class="chip" data-r="3" aria-pressed="false">3 mi</button><button type="button" class="chip" data-r="5" aria-pressed="false">5 mi</button><button type="button" class="chip" data-r="10" aria-pressed="false">10 mi</button><button type="button" class="chip" data-r="25" aria-pressed="false">25 mi</button></div>
+        <select id="radius" aria-label="Radius" hidden><option value="0.5">Half mile</option><option value="1">1 mile</option><option value="3" selected>3 miles</option><option value="5">5 miles</option><option value="10">10 miles</option><option value="25">25 miles</option></select>
+        <p class="hint" id="pinHint"></p>
       </div>
       <div id="countyRow" class="row" hidden><select id="county" aria-label="County"></select></div>
 
@@ -46,8 +47,10 @@
       <div class="chips" id="classChips"></div>
 
       <h4 class="lbl">Building SF</h4>
+      <div class="presets" data-for="bsf"><button type="button" data-v="0,5000">Under 5k</button><button type="button" data-v="5000,25000">5k to 25k</button><button type="button" data-v="25000,100000">25k to 100k</button><button type="button" data-v="100000">100k+</button><button type="button" data-v="0">Any</button></div>
       <div class="two"><input id="bsfMin" type="number" inputmode="numeric" min="0" step="1000" placeholder="Min"><input id="bsfMax" type="number" inputmode="numeric" min="0" step="1000" placeholder="Max"></div>
       <h4 class="lbl">Land acres</h4>
+      <div class="presets" data-for="ac"><button type="button" data-v="0,1">Under 1</button><button type="button" data-v="1,5">1 to 5</button><button type="button" data-v="5,20">5 to 20</button><button type="button" data-v="20">20+</button><button type="button" data-v="0">Any</button></div>
       <div class="two"><input id="acMin" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Min"><input id="acMax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Max"></div>
       <h4 class="lbl">Owner</h4>
       <select id="owner"><option value="">Any owner</option><option value="entity">LLC or company</option><option value="person">Individual</option><option value="trust">Trust or estate</option><option value="gov">Government</option></select>
