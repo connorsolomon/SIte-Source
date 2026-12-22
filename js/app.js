@@ -397,6 +397,12 @@ async function liveSearch(co, f) {
     : f.area === 'view' ? { geometry: envelope(), geometryType: 'esriGeometryEnvelope', inSR: 4326, spatialRel: 'esriSpatialRelIntersects' } : {};
   const lid = swfLayer(cname);
   if (co === 39 || lid) {
+    try { return await liveCounty(co, lid, codes, geomP, f); } catch { /* county server down. Use the state roll. */ }
+  }
+  return liveState(co, cname, codes, f, center);
+}
+async function liveCounty(co, lid, codes, geomP, f) {
+  {
     const H = co === 39;
     const w = [];
     if (codes.length) w.push(H ? '(' + codes.map(c => `DOR_CODE LIKE '${c}%'`).join(' OR ') + ')' : `DORUSECODE IN (${codes.map(c => +c).join(',')})`);
@@ -413,6 +419,8 @@ async function liveSearch(co, f) {
     }
     return out;
   }
+}
+async function liveState(co, cname, codes, f, center) {
   status(`Searching the ${cname} County roll live. This county's fast index is still building…`);
   const w = [`CO_NO = ${co}`];
   if (codes.length) w.push(`DOR_UC IN (${codes.map(c => `'0${c}'`).join(',')})`);
