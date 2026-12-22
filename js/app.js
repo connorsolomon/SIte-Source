@@ -67,7 +67,7 @@ function setBase(id) {
 
 // Draws an ArcGIS map service as image tiles. Works with any public MapServer.
 const ExportLayer = L.TileLayer.extend({
-  initialize(o) { L.TileLayer.prototype.initialize.call(this, '', { tileSize: 512, opacity: o.opacity ?? 1, minZoom: o.minZoom || 0, maxZoom: 22, zIndex: 10 }); this.o = o; },
+  initialize(o) { L.TileLayer.prototype.initialize.call(this, '', { tileSize: 512, opacity: o.opacity ?? 1, minZoom: o.minZoom || 0, maxZoom: 22, zIndex: 10, bounds: o.b ? [[o.b[1], o.b[0]], [o.b[3], o.b[2]]] : undefined }); this.o = o; },
   getTileUrl(c) {
     const ts = this.getTileSize(), crs = L.CRS.EPSG3857;
     const a = crs.project(this._map.unproject([c.x * ts.x, c.y * ts.y], c.z));
@@ -95,6 +95,7 @@ function toggleOverlay(o, on) {
   if (on) {
     active.add(o.id);
     if (o.type === 'img') live[o.id] = new ExportLayer(o).addTo(map);
+    else if (o.type === 'multi') live[o.id] = L.layerGroup(o.parts.map(x => new ExportLayer({ ...o, ...x }))).addTo(map);
     else {
       live[o.id] = L.geoJSON(null, {
         style: { color: o.color, weight: o.weight || 3, dashArray: o.dash, opacity: o.opacity || .95, fillColor: o.color, fillOpacity: o.fill ?? (o.geom === 'poly' ? .16 : 0) }, interactive: o.interactive !== false,
@@ -673,6 +674,7 @@ function openParcel(p, opt = {}) {
   const srcName = src === 'idx' ? 'Florida DOR 2026 tax roll' : C.parcels[src]?.name || '';
   const sales = [[p.saleDate, p.salePrc, p.saleQ], [p.sale2Yr, p.sale2Prc]].filter(x => x[0] && x[1] > 100);
   const fold = (title, body, open) => `<details class="fold"${open ? ' open' : ''}><summary>${title}</summary><div class="fbody">${body}</div></details>`;
+  const wasOpen = opt.keep ? [...$('detail').querySelectorAll('details[open] > summary')].map(x => x.textContent.trim()) : [];
   $('detail').innerHTML = `<div class="dhead"><button class="x" type="button" data-act="close" aria-label="Close">×</button>
     <div class="dial" style="background:conic-gradient(${s >= 55 ? 'var(--acc)' : s >= 40 ? 'var(--amber)' : 'var(--mut2)'} ${s * 3.6}deg,var(--line) 0)" title="Prospect score"><b>${s}</b></div>
     <h2>${esc(p.site || 'No site address')}</h2>
@@ -703,6 +705,7 @@ function openParcel(p, opt = {}) {
     <div class="actions" style="position:static;padding:0;background:none"><button class="btn pri" type="button" data-act="save">${saved ? 'Update' : 'Save'}</button>${saved ? '<button class="btn ghost" type="button" data-act="unsave">Remove</button>' : ''}</div>
   </div>`, !!saved)}
   <p class="hint" style="margin-top:14px">Source: ${esc(srcName)}. Public records lag. Verify before you act.</p></div>`;
+  for (const d of $('detail').querySelectorAll('details')) if (wasOpen.includes(d.querySelector('summary')?.textContent.trim())) d.open = true;
   $('detail').hidden = false; if (!opt.keep) $('detail').scrollTop = 0;
   locationIntel(p);
   if (p.geom) siteChecks(p);
@@ -829,9 +832,16 @@ function esriPoly(g) {
 const fdate = v => typeof v === 'number' && v > 1e11 ? new Date(v).toLocaleDateString('en-US', { timeZone: 'UTC' }) : v;
 function chk(kind, title, note) { return `<div class="check ${kind}"><i></i><div>${title}${note ? `<small>${note}</small>` : ''}</div></div>`; }
 const SWF_COUNTIES = ['Hillsborough', 'Pinellas', 'Pasco', 'Hernando', 'Citrus', 'Sumter', 'Polk', 'Manatee', 'Sarasota', 'Hardee', 'DeSoto', 'Charlotte', 'Highlands', 'Levy', 'Marion', 'Lake'];
+const checkCache = new Map();
 async function siteChecks(p) {
-  const id = p.id, out = {};
-  const put = (k, html) => { out[k] = html; if (cur?.id !== id) return; const order = ['sewer', 'wet', 'erp', 'zon', 'flu', 'comp', 'clean', 'brown', 'tank', 'flood']; $('checks').innerHTML = order.filter(x => out[x]).map(x => out[x]).join('') || '<div class="skel"></div>'; };
+  const id = p.id;
+  const order = ['sewer', 'wet', 'erp', 'zon', 'flu', 'comp', 'clean', 'brown', 'tank', 'flood'];
+  const paint = o => { if (cur?.id === id && $('checks')) $('checks').innerHTML = order.filter(x => o[x]).map(x => o[x]).join('') || '<div class="skel"></div>'; };
+  // The card redraws when more data arrives. Show what is done and keep the checks already running.
+  if (checkCache.has(id)) { paint(checkCache.get(id)); return; }
+  const out = {}; checkCache.set(id, out);
+  if (checkCache.size > 60) checkCache.delete(checkCache.keys().next().value);
+  const put = (k, html) => { if (k === 'zon' && out.zon && /^Zoning: /.test(html) && html.includes('property appraiser')) return; out[k] = html; paint(out); };
   const poly = esriPoly(p.geom);
   const g = { geometry: poly, geometryType: 'esriGeometryPolygon', inSR: 4326, spatialRel: 'esriSpatialRelIntersects' };
   const c = centroid(p);
@@ -868,21 +878,28 @@ async function siteChecks(p) {
     const fs = j.features || [];
     if (fs.length) put('tank', chk('info', `${fs.length} registered storage tank facilit${fs.length > 1 ? 'ies' : 'y'} within 500 feet`, fs.slice(0, 3).map(f => esc(pickName(f.attributes))).filter(Boolean).join('<br>')));
   }).catch(() => { }));
+  if (c) {
+    const here = C.zoneSources.filter(z => c.lng >= z.b[0] && c.lng <= z.b[2] && c.lat >= z.b[1] && c.lat <= z.b[3]);
+    const first = async (k, key, title) => {
+      for (const z of here.filter(z => z[k])) {
+        const [lid, code, desc] = z[k];
+        try {
+          const j = await query(z.url + '/' + lid, { ...g, outFields: [code, desc].filter(Boolean).join(','), returnGeometry: false }, 20000);
+          const vals = [...new Map((j.features || []).map(f => [f.attributes[code], f.attributes])).values()].filter(a => a[code]);
+          if (vals.length) { put(key, chk('info', `${title}: ${esc(vals.map(a => a[code]).join(', '))}`, esc([vals.map(a => desc && a[desc]).filter(Boolean).join(' · '), 'Source: ' + z.name].filter(Boolean).join('. ')))); return; }
+        } catch { /* try the next source */ }
+      }
+      if (k === 'zon' && !p.zoning) put(key, chk('', here.length ? 'Zoning: not in a published district here' : 'Zoning: this county has not been added yet', here.length ? 'Likely inside a city that runs its own zoning. Check the city zoning map.' : 'Use the appraiser link or the county zoning map.'));
+    };
+    tasks.push(first('zon', 'zon', 'Zoning'), first('flu', 'flu', 'Future land use'));
+  }
   if (p.county === 'Hillsborough') {
-    tasks.push(query(C.checks.zoning, { ...g, outFields: 'NZONE,NZONE_DESC,CATEGORY', returnGeometry: false }, 20000).then(j => {
-      const z = [...new Map((j.features || []).map(f => [f.attributes.NZONE, f.attributes])).values()];
-      put('zon', z.length ? chk('info', 'Zoning: ' + esc(z.map(a => a.NZONE).join(', ')), esc(z.map(a => a.NZONE_DESC).filter(Boolean).join(' · '))) : chk('', 'Zoning: inside a city. Check the city zoning map.'));
-    }).catch(() => { }));
-    tasks.push(query(C.checks.flu, { ...g, outFields: 'FLUE,FLU_DESC', returnGeometry: false }, 20000).then(j => {
-      const z = [...new Set((j.features || []).map(f => f.attributes.FLU_DESC || f.attributes.FLUE).filter(Boolean))];
-      if (z.length) put('flu', chk('info', 'Future land use: ' + esc(z.join(', '))));
-    }).catch(() => { }));
     tasks.push(query(C.checks.compsite, { ...g, outFields: 'SiteType,ACRES,UTL_WATER,UTL_SEWER,UTL_OSRAIL,FLD_ZONE,WETLANDS', returnGeometry: false }, 20000).then(j => {
       const a = j.features?.[0]?.attributes; if (!a) return;
       put('comp', chk('info', 'Hillsborough competitive site' + (a.SiteType ? ': ' + esc(a.SiteType) : ''), esc([a.ACRES ? fmt(a.ACRES, 1) + ' ac' : '', a.UTL_WATER ? 'Water ' + a.UTL_WATER : '', a.UTL_SEWER ? 'Sewer ' + a.UTL_SEWER : '', a.UTL_OSRAIL ? 'Rail ' + a.UTL_OSRAIL : ''].filter(Boolean).join(' · '))));
     }).catch(() => { }));
   }
-  if (p.zoning) put('zon', chk('info', 'Zoning: ' + esc(p.zoning), 'From the county property appraiser. Confirm with the city or county zoning map.'));
+  if (p.zoning && !out.zon) put('zon', chk('info', 'Zoning: ' + esc(p.zoning), 'From the county property appraiser. Confirm with the city or county zoning map.'));
   const coNo = p.co || C.counties[p.county];
   const dorPid = async () => p.src === 'idx' ? p.pid : (c ? (await indexAt(L.latLng(c.lat, c.lng), p.pid).catch(() => null))?.pid : null) || p.pid;
   if (coNo && p.pid) tasks.push(dorPid().then(pid => query(C.checks.sewer, { where: `CO_NO='${String(coNo).padStart(2, '0')}' AND PARCELNO='${String(pid).replace(/'/g, "''")}'`, outFields: 'WW,WW_SRC_TYP,WW_SRC_NAM,WW_UPD', returnGeometry: false }, 30000)).then(j => {
@@ -909,7 +926,9 @@ function attrs(a) {
 async function identifyOverlays(ll) {
   const tol = 8 * 156543.03 * Math.cos(ll.lat * Math.PI / 180) / 2 ** map.getZoom() / 1609.34;
   const out = [];
-  const jobs = C.overlays.filter(o => active.has(o.id) && o.identify != null && map.getZoom() >= o.minZoom).map(async o => {
+  const inB = b => !b || (ll.lng >= b[0] && ll.lng <= b[2] && ll.lat >= b[1] && ll.lat <= b[3]);
+  const targets = C.overlays.filter(o => active.has(o.id) && map.getZoom() >= o.minZoom).flatMap(o => o.type === 'multi' ? o.parts.filter(x => inB(x.b)).map(x => ({ ...o, ...x, name: o.name.replace(/ \(.*\)$/, '') + ' · ' + x.name })) : [o]);
+  const jobs = targets.filter(o => o.identify != null).map(async o => {
     for (const lid of [].concat(o.identify)) {
       try {
         const j = await query(o.url + '/' + lid, { ...ptGeom(ll), distance: tol, units: 'esriSRUnit_StatuteMile', outFields: '*', returnGeometry: false, resultRecordCount: 3 }, 15000);
