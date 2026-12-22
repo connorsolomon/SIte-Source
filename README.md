@@ -55,6 +55,10 @@ Counties without a file fall back to live searches. Hillsborough and the 15 SWFW
 | Opportunity Zones | HUD |
 | Flood zones | FEMA NFHL, map layer only |
 | Zoning, land use, competitive sites, variances | Hillsborough County |
+| Businesses inside each building | FMCSA carriers and EPA facilities matched by address, tools/build_occupants.py |
+| Deeds, mortgages, liens, lis pendens, judgments, construction notices | Hillsborough Clerk daily index, updated daily by .github/workflows/clerk.yml |
+| State road driveway and drainage permits | FDOT One Stop Permitting, statewide, tools/build_permits.py |
+| New commercial building permits, about 1995 to 2021 | Hillsborough PermitsPlus, tools/build_permits.py |
 | Address search | Esri World Geocoder |
 
 All endpoints live in `js/config.js`.
@@ -71,13 +75,12 @@ Then open http://localhost:8000.
 
 ## Roadmap
 
-1. Hillsborough Clerk daily filings: lis pendens, mortgages and deeds matched to parcels
-2. Sunbiz bulk data: the people behind LLC owners
-3. FMCSA motor carriers mapped by address, for IOS and truck terminal tenants
-4. Building permits for Tampa, Orlando, Jacksonville and Miami
-5. Other water districts (SJRWMD, SFWMD) and FEMA flood checks through a free relay
-6. Zoning for more counties
-7. Other states, starting where statewide parcels are free
+1. Sunbiz bulk data: the people behind LLC owners
+2. Current building permits for Tampa, Orlando, Jacksonville and Miami
+3. Clerk records for more counties
+4. Other water districts (SJRWMD, SFWMD) and FEMA flood checks through a free relay
+5. Zoning for more counties
+6. Other states, starting where statewide parcels are free
 
 ## Notes
 

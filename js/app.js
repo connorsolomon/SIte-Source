@@ -181,7 +181,7 @@ function loadIndex(co) {
   if (idxCache.has(co)) return idxCache.get(co);
   const pr = (async () => {
     const side = dir => fetch(C.index + dir + '/' + co + '.json').then(x => x.ok ? x.json() : {}).catch(() => ({}));
-    const [r, occ, rec] = await Promise.all([fetch(C.index + co + '.json'), side('occ'), (C.recCounties || []).includes(co) ? side('rec') : {}]);
+    const [r, occ, rec, perm] = await Promise.all([fetch(C.index + co + '.json'), side('occ'), (C.recCounties || []).includes(co) ? side('rec') : {}, side('perm')]);
     if (!r.ok) throw new Error('missing');
     const j = await r.json();
     const ix = Object.fromEntries(j.cols.map((c, i) => [c, i]));
@@ -196,7 +196,7 @@ function loadIndex(co) {
         code, fullCode: '0' + code, bsf: a[ix.bsf] || null, ac: a[ix.ac] || null, yr: a[ix.yr] || null,
         jv: a[ix.jv] || null, land: a[ix.lv] || null, bldgVal: a[ix.jv] && a[ix.lv] ? a[ix.jv] - a[ix.lv] : null,
         saleYr: a[ix.sy] || null, saleDate: a[ix.sy] ? (sm ? sm + '/' : '') + a[ix.sy] : '', salePrc: a[ix.sp] || null, saleQ: a[ix.q],
-        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null, rec: rec[a[ix.pid]] || null, saleMo: +sm || 0, mp: ix.mp != null ? a[ix.mp] : 0, vi: ix.vi != null ? a[ix.vi] : '', bk: ix.bk != null ? a[ix.bk] : ''
+        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null, rec: rec[a[ix.pid]] || null, perm: perm[a[ix.pid]] || null, saleMo: +sm || 0, mp: ix.mp != null ? a[ix.mp] : 0, vi: ix.vi != null ? a[ix.vi] : '', bk: ix.bk != null ? a[ix.bk] : ''
       };
     });
     const counts = new Map();
@@ -316,7 +316,7 @@ $('radiusRow').addEventListener('click', e => {
 /* ---------- filters ---------- */
 const F = { classes: new Set(store.get('classes', ['ind'])), area: 'view' };
 const FIELDS = ['bsfMin', 'bsfMax', 'acMin', 'acMax', 'yrMin', 'yrMax', 'cover', 'jvMin', 'jvMax', 'soldFrom', 'soldTo', 'held', 'owner', 'port', 'ownerQ', 'zipQ', 'scoreMin', 'radius', 'county'];
-const CHECKS = ['qualOnly', 'oos', 'absentee', 'hasTruck', 'hasEpa', 'hasTrouble', 'hasActivity'];
+const CHECKS = ['qualOnly', 'oos', 'absentee', 'hasTruck', 'hasEpa', 'hasTrouble', 'hasActivity', 'hasPermit', 'newPermit'];
 function renderChips(counts) {
   $('classChips').innerHTML = C.classes.filter(k => k.id !== 'res').map(k => `<button type="button" class="chip" data-c="${k.id}" aria-pressed="${F.classes.has(k.id)}"><i class="dot" style="background:${k.color}"></i>${esc(k.name)}${counts && counts[k.id] ? ` <small>${short(counts[k.id])}</small>` : ''}</button>`).join('');
 }
@@ -354,7 +354,7 @@ $('modeSeg').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) 
 $('areaSeg').onclick = e => { const b = e.target.closest('[data-area]'); if (b) setArea(b.dataset.area); };
 $('county').innerHTML = '<option value="">Pick a county</option>' + Object.keys(C.counties).sort().map(n => `<option>${esc(n)}</option>`).join('');
 $('clearBtn').onclick = () => {
-  writeF({ classes: ['ind'], bsfMin: '', bsfMax: '', acMin: '', acMax: '', yrMin: '', yrMax: '', cover: '', jvMin: '', jvMax: '', soldFrom: '', soldTo: '', held: '', owner: '', port: '', ownerQ: '', zipQ: '', scoreMin: '', qualOnly: false, oos: false, absentee: false, hasTruck: false, hasEpa: false, hasTrouble: false, hasActivity: false });
+  writeF({ classes: ['ind'], bsfMin: '', bsfMax: '', acMin: '', acMax: '', yrMin: '', yrMax: '', cover: '', jvMin: '', jvMax: '', soldFrom: '', soldTo: '', held: '', owner: '', port: '', ownerQ: '', zipQ: '', scoreMin: '', qualOnly: false, oos: false, absentee: false, hasTruck: false, hasEpa: false, hasTrouble: false, hasActivity: false, hasPermit: false, newPermit: false });
   store.set('classes', ['ind']); store.set('filters', readF()); schedule();
 };
 
@@ -386,6 +386,8 @@ function matches(p, f, codes) {
   if (f.hasEpa && !p.occ?.some(o => o[0] === 'epa')) return false;
   if (f.hasTrouble && !p.rec?.some(r => TROUBLE.has(r[1]))) return false;
   if (f.hasActivity && !p.rec?.some(r => ACTIVITY.has(r[1]))) return false;
+  if (f.hasPermit && !p.perm?.length) return false;
+  if (f.newPermit && !p.perm?.some(r => +String(r[1]).slice(0, 4) >= NOW_YR - 3)) return false;
   if (f.absentee && !(p.mailState && p.mailState !== 'FL') && !(p.mailCity && p.city && normCity(p.mailCity) !== normCity(p.city))) return false;
   if (f.port && p.port != null) { if (f.port === '1' && p.port !== 1) return false; if (f.port === '2-5' && (p.port < 2 || p.port > 5)) return false; if (f.port === '6' && p.port < 6) return false; }
   if (f.ownerQ && !String(p.owner || '').toUpperCase().includes(f.ownerQ.toUpperCase())) return false;
@@ -592,7 +594,7 @@ function cardHtml(p) {
     <span class="t"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(p.site || p.pid)}</span><span class="score ${scoreCls(s)}" title="Prospect score">${s}</span>
     <span class="u">${esc(useName(p))}${p.city ? ' · ' + esc(p.city) : ''}</span><span></span>
     <span class="m">${p.bsf ? `<b>${fmt(p.bsf)}</b><span>SF</span>` : ''}${p.ac ? `<b>${fmt(p.ac, 2)}</b><span>ac</span>` : ''}${p.yr ? `<span>Built</span><b>${p.yr}</b>` : ''}${held != null ? `<span>Held</span><b>${held}y</b>` : ''}</span>
-    <span class="o">${esc(p.owner || '')}${p.occ?.length ? ` <span class="tag g">${p.occ.length} business${p.occ.length > 1 ? 'es' : ''} on file</span>` : ''}${(() => { const t = p.rec?.find(r => TROUBLE.has(r[1])) || p.rec?.find(r => ACTIVITY.has(r[1])); return t ? ` <span class="tag ${recTag(t[1])}">${esc(t[1])} ${esc(t[0].slice(0, 7))}</span>` : ''; })()}</span></button></li>`;
+    <span class="o">${esc(p.owner || '')}${p.occ?.length ? ` <span class="tag g">${p.occ.length} business${p.occ.length > 1 ? 'es' : ''} on file</span>` : ''}${(() => { const t = p.rec?.find(r => TROUBLE.has(r[1])) || p.rec?.find(r => ACTIVITY.has(r[1])); return t ? ` <span class="tag ${recTag(t[1])}">${esc(t[1])} ${esc(t[0].slice(0, 7))}</span>` : ''; })()}${p.perm?.length && +String(p.perm[0][1]).slice(0, 4) >= NOW_YR - 3 ? ` <span class="tag a">Permit ${esc(String(p.perm[0][1]).slice(0, 4))}</span>` : ''}</span></button></li>`;
 }
 $('results').onclick = e => {
   if (e.target.closest('[data-more]')) { shown += 300; drawList(); return; }
@@ -648,7 +650,7 @@ async function openRec(p, fly) {
     if (full) {
       // Keep the statewide sale if the county copy has none.
       if (!full.saleYr && p.saleYr) { full.saleYr = p.saleYr; full.saleDate = p.saleDate; full.salePrc = p.salePrc; full.saleQ = p.saleQ; }
-      full.port = p.port; full.occ = full.occ || p.occ; full.rec = full.rec || p.rec; full.sale2Yr = full.sale2Yr || p.sale2Yr; full.sale2Prc = full.sale2Prc || p.sale2Prc;
+      full.port = p.port; full.occ = full.occ || p.occ; full.rec = full.rec || p.rec; full.perm = full.perm || p.perm; full.sale2Yr = full.sale2Yr || p.sale2Yr; full.sale2Prc = full.sale2Prc || p.sale2Prc;
       Object.assign(p, { ...full, id: p.id, src: p.src === 'idx' ? 'idx' : full.src, liveSrc: full.src, _score: null });
     }
     if (cur === p) { const sc = $('detail').scrollTop; openParcel(p, { keep: true }); $('detail').scrollTop = sc; if (fly) fitParcel(p); }
@@ -685,6 +687,7 @@ function openParcel(p, opt = {}) {
     <div id="port"></div>
   </div>
   ${p.occ?.length ? `<div class="occ"><span class="olbl">Who's inside</span>${p.occ.slice(0, 8).map(o => `<div class="orow"><div><small class="osrc">${o[0] === 'epa' ? 'EPA facility' : 'Trucking company'}</small><b>${esc(o[1])}</b><span>${esc(o[2])}</span>${o[4] ? `<span>Officer ${esc(o[4])}</span>` : ''}</div>${o[3] ? `<a class="btn sm ghost" href="tel:${esc(o[3])}">${esc(fmtPhone(o[3]))}</a>` : ''}</div>`).join('')}${p.occ.length > 8 ? `<p class="hint">Plus ${p.occ.length - 8} more at this address.</p>` : ''}<p class="hint">Businesses registered at this address with FMCSA and EPA. Older EPA records can name a past occupant.</p></div>` : ''}
+  ${p.perm?.length ? `<div class="occ recs"><span class="olbl">Permits</span>${p.perm.slice(0, 8).map(r => `<div class="rrow"><span class="rdate">${esc(String(r[1]).slice(0, r[0] === 'fdot' ? 4 : 10))}</span><div><span class="tag ${+String(r[1]).slice(0, 4) >= NOW_YR - 3 ? 'a' : ''}">${esc(r[2])}</span>${r[6] ? ` <b>${money(r[6])}</b>` : ''}${r[7] ? ` <small>${fmt(r[7])} SF</small>` : ''}${r[4] ? `<span>${esc(r[4])}</span>` : ''}${r[5] ? `<small>Applicant: ${esc(r[5])}</small>` : ''}<small>${esc(r[3] || '')}${r[0] === 'fdot' && r[8] ? ` · <a href="${esc(r[8])}" target="_blank" rel="noopener">Open FDOT file</a>` : r[8] ? ` · Permit ${esc(r[8])}` : ''}</small></div></div>`).join('')}${p.perm.length > 8 ? `<p class="hint">Plus ${p.perm.length - 8} older permits.</p>` : ''}<p class="hint">State road driveway and drainage permits from FDOT, statewide. Hillsborough new commercial building permits through 2021. A new driveway permit usually means a site is being built or changing use.</p></div>` : ''}
   ${p.rec?.length ? `<div class="occ recs"><span class="olbl">Clerk recordings under this owner</span>${p.rec.slice(0, 10).map(r => `<div class="rrow"><span class="rdate">${esc(r[0])}</span><div><span class="tag ${recTag(r[1])}">${esc(r[1])}</span>${r[2] ? ` <b>${money(r[2])}</b>` : ''}${r[3] ? `<span>${esc(r[3])}</span>` : ''}${r[4] ? `<small>${esc(r[4])}</small>` : ''}<small>Instrument ${esc(r[5])}</small></div></div>`).join('')}${p.rec.length > 10 ? `<p class="hint">Plus ${p.rec.length - 10} older recordings.</p>` : ''}<p class="hint">Matched to the owner's name in the Hillsborough Clerk's daily index. A recording can cover the owner's other property. <a href="https://publicaccess.hillsclerk.com/oripublicaccess/" target="_blank" rel="noopener">Open clerk search</a></p></div>` : ''}
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
   <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a><a href="#" data-act="comps">Sale comps</a></div>
@@ -931,7 +934,7 @@ map.on('click', async e => {
 
 const pkey = v => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 function mergeIdx(p, r) {
-  for (const k of ['port', 'occ', 'rec', 'mp', 'vi', 'bk', 'saleMo']) if (p[k] == null && r[k] != null) p[k] = r[k];
+  for (const k of ['port', 'occ', 'rec', 'perm', 'mp', 'vi', 'bk', 'saleMo']) if (p[k] == null && r[k] != null) p[k] = r[k];
   if (!p.salePrc && r.salePrc) { p.salePrc = r.salePrc; p.saleYr = r.saleYr; p.saleDate = r.saleDate; p.saleQ = r.saleQ; }
   if (!p.mail && r.mail) { p.mail = r.mail; p.mailState = r.mailState; p.mailCity = r.mailCity; }
 }
