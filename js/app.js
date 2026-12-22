@@ -131,6 +131,9 @@ const CORP = /\b(LLC|L L C|INC|CORP|CORPORATION|LP|LLLP|LLP|LTD|PLLC|PA)\b/;
 const TRUST = /\b(TRUST|TRUSTS|TRUSTEE|TRUSTEES|TRS|TR|ESTATE|EST OF|HEIRS|LIVING|REVOCABLE|REV|LIFE ESTATE|DECEASED)\b/;
 const isEntity = n => { const u = ' ' + String(n || '').toUpperCase() + ' '; return ENTITY.some(w => u.includes(w)); };
 const ownerType = n => { const u = String(n || '').toUpperCase(); if (!u) return ''; if (GOV.test(u)) return 'gov'; if (CORP.test(u)) return 'entity'; if (TRUST.test(u.replace(/REAL ESTATE/g, ''))) return 'trust'; return isEntity(u) ? 'entity' : 'person'; };
+const TROUBLE = new Set(['Lis pendens', 'Lien', 'Judgment', 'Probate']);
+const ACTIVITY = new Set(['Deed', 'Mortgage', 'Mortgage modification', 'Mortgage assignment', 'Notice of commencement', 'UCC financing statement', 'Agreement', 'Easement']);
+const recTag = t => TROUBLE.has(t) ? 'bad' : t === 'Notice of commencement' || t === 'Deed' || /^Mortgage$/.test(t) ? 'a' : '';
 const fmtPhone = v => { const d = String(v).replace(/\D/g, ''); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)} ${d.slice(6)}` : v; };
 const OWNER_LABEL = { gov: 'Government owner', trust: 'Trust or estate', entity: 'Company owner', person: 'Individual owner' };
 const normCity = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -177,7 +180,8 @@ const idxCache = new Map();
 function loadIndex(co) {
   if (idxCache.has(co)) return idxCache.get(co);
   const pr = (async () => {
-    const [r, occ] = await Promise.all([fetch(C.index + co + '.json'), fetch(C.index + 'occ/' + co + '.json').then(x => x.ok ? x.json() : {}).catch(() => ({}))]);
+    const side = dir => fetch(C.index + dir + '/' + co + '.json').then(x => x.ok ? x.json() : {}).catch(() => ({}));
+    const [r, occ, rec] = await Promise.all([fetch(C.index + co + '.json'), side('occ'), (C.recCounties || []).includes(co) ? side('rec') : {}]);
     if (!r.ok) throw new Error('missing');
     const j = await r.json();
     const ix = Object.fromEntries(j.cols.map((c, i) => [c, i]));
@@ -192,7 +196,7 @@ function loadIndex(co) {
         code, fullCode: '0' + code, bsf: a[ix.bsf] || null, ac: a[ix.ac] || null, yr: a[ix.yr] || null,
         jv: a[ix.jv] || null, land: a[ix.lv] || null, bldgVal: a[ix.jv] && a[ix.lv] ? a[ix.jv] - a[ix.lv] : null,
         saleYr: a[ix.sy] || null, saleDate: a[ix.sy] ? (sm ? sm + '/' : '') + a[ix.sy] : '', salePrc: a[ix.sp] || null, saleQ: a[ix.q],
-        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null, saleMo: +sm || 0, mp: ix.mp != null ? a[ix.mp] : 0, vi: ix.vi != null ? a[ix.vi] : '', bk: ix.bk != null ? a[ix.bk] : ''
+        sale2Yr: a[ix.sy2] || null, sale2Prc: a[ix.sp2] || null, bldgs: a[ix.nb] || null, lat: a[ix.lat], lng: a[ix.lng], occ: occ[a[ix.pid]] || null, rec: rec[a[ix.pid]] || null, saleMo: +sm || 0, mp: ix.mp != null ? a[ix.mp] : 0, vi: ix.vi != null ? a[ix.vi] : '', bk: ix.bk != null ? a[ix.bk] : ''
       };
     });
     const counts = new Map();
@@ -298,7 +302,7 @@ map.on('contextmenu', e => { setPin(e.latlng, 'Dropped pin'); setArea('radius');
 /* ---------- filters ---------- */
 const F = { classes: new Set(store.get('classes', ['ind'])), area: 'view' };
 const FIELDS = ['bsfMin', 'bsfMax', 'acMin', 'acMax', 'yrMin', 'yrMax', 'cover', 'jvMin', 'jvMax', 'soldFrom', 'soldTo', 'held', 'owner', 'port', 'ownerQ', 'zipQ', 'scoreMin', 'radius', 'county'];
-const CHECKS = ['qualOnly', 'oos', 'absentee', 'hasTruck', 'hasEpa'];
+const CHECKS = ['qualOnly', 'oos', 'absentee', 'hasTruck', 'hasEpa', 'hasTrouble', 'hasActivity'];
 function renderChips(counts) {
   $('classChips').innerHTML = C.classes.filter(k => k.id !== 'res').map(k => `<button type="button" class="chip" data-c="${k.id}" aria-pressed="${F.classes.has(k.id)}"><i class="dot" style="background:${k.color}"></i>${esc(k.name)}${counts && counts[k.id] ? ` <small>${short(counts[k.id])}</small>` : ''}</button>`).join('');
 }
@@ -336,7 +340,7 @@ $('modeSeg').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) 
 $('areaSeg').onclick = e => { const b = e.target.closest('[data-area]'); if (b) setArea(b.dataset.area); };
 $('county').innerHTML = '<option value="">Pick a county</option>' + Object.keys(C.counties).sort().map(n => `<option>${esc(n)}</option>`).join('');
 $('clearBtn').onclick = () => {
-  writeF({ classes: ['ind'], bsfMin: '', bsfMax: '', acMin: '', acMax: '', yrMin: '', yrMax: '', cover: '', jvMin: '', jvMax: '', soldFrom: '', soldTo: '', held: '', owner: '', port: '', ownerQ: '', zipQ: '', scoreMin: '', qualOnly: false, oos: false, absentee: false });
+  writeF({ classes: ['ind'], bsfMin: '', bsfMax: '', acMin: '', acMax: '', yrMin: '', yrMax: '', cover: '', jvMin: '', jvMax: '', soldFrom: '', soldTo: '', held: '', owner: '', port: '', ownerQ: '', zipQ: '', scoreMin: '', qualOnly: false, oos: false, absentee: false, hasTruck: false, hasEpa: false, hasTrouble: false, hasActivity: false });
   store.set('classes', ['ind']); store.set('filters', readF()); schedule();
 };
 
@@ -366,6 +370,8 @@ function matches(p, f, codes) {
   if (f.oos && !(p.mailState && p.mailState !== 'FL')) return false;
   if (f.hasTruck && !p.occ?.some(o => o[0] === 'fmcsa')) return false;
   if (f.hasEpa && !p.occ?.some(o => o[0] === 'epa')) return false;
+  if (f.hasTrouble && !p.rec?.some(r => TROUBLE.has(r[1]))) return false;
+  if (f.hasActivity && !p.rec?.some(r => ACTIVITY.has(r[1]))) return false;
   if (f.absentee && !(p.mailState && p.mailState !== 'FL') && !(p.mailCity && p.city && normCity(p.mailCity) !== normCity(p.city))) return false;
   if (f.port && p.port != null) { if (f.port === '1' && p.port !== 1) return false; if (f.port === '2-5' && (p.port < 2 || p.port > 5)) return false; if (f.port === '6' && p.port < 6) return false; }
   if (f.ownerQ && !String(p.owner || '').toUpperCase().includes(f.ownerQ.toUpperCase())) return false;
@@ -572,7 +578,7 @@ function cardHtml(p) {
     <span class="t"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(p.site || p.pid)}</span><span class="score ${scoreCls(s)}" title="Prospect score">${s}</span>
     <span class="u">${esc(useName(p))}${p.city ? ' · ' + esc(p.city) : ''}</span><span></span>
     <span class="m">${p.bsf ? `<b>${fmt(p.bsf)}</b><span>SF</span>` : ''}${p.ac ? `<b>${fmt(p.ac, 2)}</b><span>ac</span>` : ''}${p.yr ? `<span>Built</span><b>${p.yr}</b>` : ''}${held != null ? `<span>Held</span><b>${held}y</b>` : ''}</span>
-    <span class="o">${esc(p.owner || '')}${p.occ?.length ? ` <span class="tag g">${p.occ.length} business${p.occ.length > 1 ? 'es' : ''} on file</span>` : ''}</span></button></li>`;
+    <span class="o">${esc(p.owner || '')}${p.occ?.length ? ` <span class="tag g">${p.occ.length} business${p.occ.length > 1 ? 'es' : ''} on file</span>` : ''}${(() => { const t = p.rec?.find(r => TROUBLE.has(r[1])) || p.rec?.find(r => ACTIVITY.has(r[1])); return t ? ` <span class="tag ${recTag(t[1])}">${esc(t[1])} ${esc(t[0].slice(0, 7))}</span>` : ''; })()}</span></button></li>`;
 }
 $('results').onclick = e => {
   if (e.target.closest('[data-more]')) { shown += 300; drawList(); return; }
@@ -628,7 +634,7 @@ async function openRec(p, fly) {
     if (full) {
       // Keep the statewide sale if the county copy has none.
       if (!full.saleYr && p.saleYr) { full.saleYr = p.saleYr; full.saleDate = p.saleDate; full.salePrc = p.salePrc; full.saleQ = p.saleQ; }
-      full.port = p.port; full.sale2Yr = full.sale2Yr || p.sale2Yr; full.sale2Prc = full.sale2Prc || p.sale2Prc;
+      full.port = p.port; full.occ = full.occ || p.occ; full.rec = full.rec || p.rec; full.sale2Yr = full.sale2Yr || p.sale2Yr; full.sale2Prc = full.sale2Prc || p.sale2Prc;
       Object.assign(p, { ...full, id: p.id, src: p.src === 'idx' ? 'idx' : full.src, liveSrc: full.src, _score: null });
     }
     if (cur === p) { const sc = $('detail').scrollTop; openParcel(p, { keep: true }); $('detail').scrollTop = sc; if (fly) fitParcel(p); }
@@ -665,6 +671,7 @@ function openParcel(p, opt = {}) {
     <div id="port"></div>
   </div>
   ${p.occ?.length ? `<div class="occ"><span class="olbl">Who's inside</span>${p.occ.slice(0, 8).map(o => `<div class="orow"><div><small class="osrc">${o[0] === 'epa' ? 'EPA facility' : 'Trucking company'}</small><b>${esc(o[1])}</b><span>${esc(o[2])}</span>${o[4] ? `<span>Officer ${esc(o[4])}</span>` : ''}</div>${o[3] ? `<a class="btn sm ghost" href="tel:${esc(o[3])}">${esc(fmtPhone(o[3]))}</a>` : ''}</div>`).join('')}${p.occ.length > 8 ? `<p class="hint">Plus ${p.occ.length - 8} more at this address.</p>` : ''}<p class="hint">Businesses registered at this address with FMCSA and EPA. Older EPA records can name a past occupant.</p></div>` : ''}
+  ${p.rec?.length ? `<div class="occ recs"><span class="olbl">Clerk recordings under this owner</span>${p.rec.slice(0, 10).map(r => `<div class="rrow"><span class="rdate">${esc(r[0])}</span><div><span class="tag ${recTag(r[1])}">${esc(r[1])}</span>${r[2] ? ` <b>${money(r[2])}</b>` : ''}${r[3] ? `<span>${esc(r[3])}</span>` : ''}${r[4] ? `<small>${esc(r[4])}</small>` : ''}<small>Instrument ${esc(r[5])}</small></div></div>`).join('')}${p.rec.length > 10 ? `<p class="hint">Plus ${p.rec.length - 10} older recordings.</p>` : ''}<p class="hint">Matched to the owner's name in the Hillsborough Clerk's daily index. A recording can cover the owner's other property. <a href="https://publicaccess.hillsclerk.com/oripublicaccess/" target="_blank" rel="noopener">Open clerk search</a></p></div>` : ''}
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
   <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a><a href="#" data-act="comps">Sale comps</a></div>
   ${fold(`Why it scores ${s}`, `<div class="reasons">${(p._reasons || []).map(([t, v]) => `<div><span>${esc(t)}</span><b>${v > 0 ? '+' : ''}${v}</b></div>`).join('') || '<span class="hint">No seller signals.</span>'}</div>`)}
@@ -889,7 +896,7 @@ map.on('click', async e => {
   try {
     const [p, hits] = await Promise.all([parcelAt(e.latlng).catch(() => null), identifyOverlays(e.latlng)]);
     status('');
-    if (p) { const m = results.find(r => r.pid === p.pid); if (m) p.port = m.port; openParcel(p, { hits }); }
+    if (p) { const m = results.find(r => r.pid === p.pid); if (m) { p.port = m.port; p.occ = m.occ; p.rec = m.rec; } openParcel(p, { hits }); }
     else if (hits.length) { cur = null; highlight(null); $('detail').innerHTML = `<div class="dhead"><button class="x" type="button" data-act="close" aria-label="Close">×</button><h2>This spot</h2></div><div class="dbody"><div class="sec">${hits.join('')}</div></div>`; $('detail').hidden = false; }
     else toast('No parcel here. Florida parcels only for now.');
   } catch { status(''); toast('Lookup failed. Try again.'); }

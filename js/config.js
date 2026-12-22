@@ -19,6 +19,7 @@
 
     // Our own index of every non residential Florida parcel, built from the DOR roll by tools/build_fl_index.py.
     index: 'data/fl/',
+    recCounties: [39],
     liveCounties: ['Hillsborough', 'Charlotte', 'Citrus', 'DeSoto', 'Hardee', 'Hernando', 'Highlands', 'Lake', 'Levy', 'Manatee', 'Marion', 'Pasco', 'Pinellas', 'Polk', 'Sarasota', 'Sumter'],
 
     // Parcel sources. Hillsborough answers in under a second. The statewide roll covers every county but is slower.

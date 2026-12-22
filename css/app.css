@@ -223,3 +223,9 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .card .when{justify-self:end;font-size:12px;color:var(--mut);white-space:nowrap}
 body.comps #pane-filter .lbl:has(+ #scoreMin),body.comps #scoreMin{display:none}
 .sumrow{padding:12px 16px;font-size:13px;color:var(--ink);background:rgba(25,211,138,.07);border-bottom:1px solid var(--line)}
+
+.rrow{display:grid;grid-template-columns:78px 1fr;gap:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12px}
+.olbl+.rrow{border-top:0;padding-top:0}
+.rrow div{display:grid;gap:2px;justify-items:start}.rrow span:not(.tag){color:var(--ink)}.rrow small{color:var(--mut)}
+.rdate{color:var(--mut);font-variant-numeric:tabular-nums}
+.tag.bad{background:rgba(255,92,92,.16);color:#ff8a8a}
