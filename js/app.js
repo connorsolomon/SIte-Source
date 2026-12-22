@@ -599,7 +599,7 @@ function openParcel(p, opt = {}) {
   const llc = ot === 'entity';
   const flags = [p.mailState && p.mailState !== 'FL' ? `<span class="tag a">Out of state</span>` : '', ot ? `<span class="tag ${ot === 'trust' ? 'b' : ''}">${OWNER_LABEL[ot]}</span>` : '', p.saleYr ? `<span class="tag">Held ${NOW_YR - p.saleYr} years</span>` : '', p.port > 1 ? `<span class="tag">Owns ${p.port} in county</span>` : ''].join(' ');
   const src = p.liveSrc || p.src;
-  const srcName = src === 'idx' ? 'Florida DOR 2025 tax roll' : C.parcels[src]?.name || '';
+  const srcName = src === 'idx' ? 'Florida DOR 2026 tax roll' : C.parcels[src]?.name || '';
   const sales = [[p.saleDate, p.salePrc, p.saleQ], [p.sale2Yr, p.sale2Prc]].filter(x => x[0] && x[1] > 100);
   const fold = (title, body, open) => `<details class="fold"${open ? ' open' : ''}><summary>${title}</summary><div class="fbody">${body}</div></details>`;
   $('detail').innerHTML = `<div class="dhead"><button class="x" type="button" data-act="close" aria-label="Close">×</button>

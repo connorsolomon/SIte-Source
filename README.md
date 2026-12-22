@@ -31,10 +31,11 @@ It pulls public data straight from government servers and from its own index of 
 
 ## The Florida index
 
-`tools/build_fl_index.py` pulls every non residential parcel (DOR use codes 10 to 99) from the statewide DOR roll with its center point and writes one file per county to `data/fl/<county number>.json`. `tools/make_counties.py` writes `data/fl/counties.json` with each county's count and bounds. The map loads a county file once, then filters it in the browser in milliseconds.
+`tools/build_fl_dor.py` downloads each county's final tax roll (NAL) and parcel map (PIN) from the Florida Department of Revenue data portal, keeps every non residential parcel (DOR use codes 10 to 99), adds its center point and writes one file per county to `data/fl/<county number>.json`. All 67 counties build in about 12 minutes. `tools/make_counties.py` writes `data/fl/counties.json` with each county's count and bounds. The map loads a county file once, then filters it in the browser in milliseconds.
 
 ```bash
-python3 tools/build_fl_index.py
+pip install pyshp pyproj
+python3 tools/build_fl_dor.py
 python3 tools/make_counties.py
 ```
 
@@ -44,7 +45,7 @@ Counties without a file fall back to live searches. Hillsborough and the 15 SWFW
 
 | Data | Source |
 |---|---|
-| Parcels, owners, values, sales | Florida DOR 2025 tax roll, Hillsborough County Property Appraiser, 15 county appraisers via SWFWMD |
+| Parcels, owners, values, sales | Florida DOR 2026 tax roll, Hillsborough County Property Appraiser, 15 county appraisers via SWFWMD |
 | Wetlands | US Fish and Wildlife National Wetlands Inventory |
 | Wetland and stormwater permits | Southwest Florida Water Management District |
 | Cleanup sites, brownfields, tanks, mitigation banks | Florida DEP |
