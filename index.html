@@ -2,114 +2,84 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Site Source</title>
-<meta name="description" content="A free map of Florida parcels with owners, building size, acreage, permits, wetlands, flood zones, zoning and contamination, built for commercial real estate prospecting.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Site Source · Florida commercial real estate prospecting map</title>
+<meta name="description" content="Search every commercial, industrial, land and ag parcel in Florida on a satellite map. Owners, sales, prospect scores, wetlands, permits, logistics and power, all from public records.">
+<meta name="theme-color" content="#0b0f14">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/landing.css">
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <a class="brand" href="./">Site Source</a>
-    <form class="search" id="searchForm" autocomplete="off">
-      <input id="q" type="search" placeholder="Address, place or a request like: industrial 5,000 to 25,000 SF within 3 miles of 5606 N 50th St Tampa" aria-label="Search">
-      <button class="btn pri" type="submit">Search</button>
-      <ul id="sugg" class="sugg" role="listbox" hidden></ul>
+<header class="nav">
+  <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>Site Source</a>
+  <nav><a href="#features">What you get</a><a href="#data">Data</a><a class="btn" href="map.html">Open the map</a></nav>
+</header>
+
+<section class="hero">
+  <div class="sat" aria-hidden="true"></div>
+  <div class="inner">
+    <p class="eyebrow">Florida · every county · free public data</p>
+    <h1>Find the site before anyone lists it.</h1>
+    <p class="lede">Filter every commercial, industrial, land and ag parcel in Florida on a satellite map. See who owns it, how long they've held it, what's wet, what's permitted and how far it sits from the highway, the rail line and the power grid.</p>
+    <form class="hsearch" action="map.html" method="get" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input name="q" type="search" placeholder="industrial 10k to 40k SF within 5 miles of Lakeland" aria-label="Search">
+      <button type="submit">Search</button>
     </form>
-    <button class="btn" id="layersBtn" type="button" aria-expanded="false">Layers</button>
-  </header>
+    <div class="tries">
+      <span>Try</span>
+      <a href="map.html?q=industrial%205%2C000%20to%2025%2C000%20SF%20within%203%20miles%20of%20Port%20Tampa%20Bay">Industrial 5k to 25k SF near Port Tampa Bay</a>
+      <a href="map.html?q=20%20to%20100%20acres%20land%20in%20Polk%20County">20 to 100 acres in Polk County</a>
+      <a href="map.html?q=warehouse%20owned%2020%20years%20out%20of%20state%20within%205%20miles%20of%20Orlando%20International%20Airport">Warehouses held 20+ years by out of state owners near MCO</a>
+      <a href="map.html?q=industrial%20comps%20within%205%20miles%20of%20Doral%20FL">Industrial comps in Doral</a>
+    </div>
+  </div>
+  <div class="stats">
+    <div><b id="stParcels">1M+</b><span>Florida parcels indexed</span></div>
+    <div><b>67</b><span>counties covered</span></div>
+    <div><b>26</b><span>public data layers</span></div>
+    <div><b>$0</b><span>no logins, no paywall</span></div>
+  </div>
+</section>
 
-  <aside class="side" id="side">
-    <nav class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="filter" aria-selected="true">Filter</button>
-      <button type="button" role="tab" data-tab="results" aria-selected="false">Results <span id="resN"></span></button>
-      <button type="button" role="tab" data-tab="saved" aria-selected="false">Saved <span id="savN"></span></button>
-    </nav>
+<section class="features" id="features">
+  <h2>Built for prospecting, not browsing</h2>
+  <div class="grid">
+    <article><i>01</i><h3>Prospect score</h3><p>Every parcel gets a 0 to 100 score built from long holds, out of state and absentee owners, trusts and estates, older buildings, excess land and big unrealized gains. Sort by it and start calling.</p></article>
+    <article><i>02</i><h3>Filters that move with you</h3><p>Building SF, acres, year built, coverage, value, last sale, hold time, owner type and portfolio size. Results, counts and charts update as you type.</p></article>
+    <article><i>03</i><h3>Owner portfolios statewide</h3><p>Open any parcel and see every other Florida property held under that owner name, with total SF and value. Find the owner with five more buildings you want.</p></article>
+    <article><i>04</i><h3>Logistics and power</h3><p>Distance to the nearest interchange, truck counts on the road out front, rail within a mile, transmission line voltage, freight intensive areas and seaports.</p></article>
+    <article><i>05</i><h3>Site checks on every click</h3><p>Mapped wetlands and buildable acres, water district permits, contamination and tank sites, brownfields, Opportunity Zones, zoning and funded FDOT road projects nearby.</p></article>
+    <article><i>06</i><h3>Comps and exports</h3><p>Filter to arm's length sales in the last few years and read sale price per SF and per acre. Save prospects with notes and export any list to CSV.</p></article>
+  </div>
+</section>
 
-    <section class="pane" id="pane-filter">
-      <div class="fgroup">
-        <h3>Property type</h3>
-        <div class="chips" id="classChips"></div>
-      </div>
-      <div class="fgroup">
-        <h3>Building SF</h3>
-        <div class="two"><input id="bsfMin" type="number" inputmode="numeric" min="0" step="1000" placeholder="Min"><input id="bsfMax" type="number" inputmode="numeric" min="0" step="1000" placeholder="Max"></div>
-      </div>
-      <div class="fgroup">
-        <h3>Land acres</h3>
-        <div class="two"><input id="acMin" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Min"><input id="acMax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Max"></div>
-      </div>
-      <div class="fgroup">
-        <h3>Year built</h3>
-        <div class="two"><input id="yrMin" type="number" inputmode="numeric" min="1800" max="2100" placeholder="From"><input id="yrMax" type="number" inputmode="numeric" min="1800" max="2100" placeholder="To"></div>
-      </div>
-      <div class="fgroup">
-        <h3>Owner</h3>
-        <select id="owner">
-          <option value="">Any owner</option>
-          <option value="entity">Company, LLC or trust</option>
-          <option value="person">Individual</option>
-          <option value="oos">Mailing address outside Florida</option>
-        </select>
-        <select id="held">
-          <option value="">Any hold time</option>
-          <option value="5">Owned 5+ years</option>
-          <option value="10">Owned 10+ years</option>
-          <option value="15">Owned 15+ years</option>
-          <option value="20">Owned 20+ years</option>
-        </select>
-        <input id="ownerQ" type="text" placeholder="Owner name contains" aria-label="Owner name contains">
-      </div>
-      <div class="fgroup">
-        <h3>Area</h3>
-        <select id="area">
-          <option value="view">What's on the map now</option>
-          <option value="1">1 mile around the pin</option>
-          <option value="3">3 miles around the pin</option>
-          <option value="5">5 miles around the pin</option>
-          <option value="10">10 miles around the pin</option>
-        </select>
-        <p class="hint" id="pinHint">Search an address or right click the map to drop the pin.</p>
-      </div>
-      <div class="actions">
-        <button class="btn pri" id="runBtn" type="button">Find properties</button>
-        <button class="btn" id="clearBtn" type="button">Clear</button>
-      </div>
-      <p class="hint" id="srcHint"></p>
-    </section>
+<section class="data" id="data">
+  <h2>Where the data comes from</h2>
+  <p class="sub">Every source is a free public government service. Site Source pulls it live, or from its own index of the state tax roll so searches run in a second.</p>
+  <ul>
+    <li><b>Parcels, owners, values and sales</b><span>Florida Department of Revenue tax roll, Hillsborough County Property Appraiser, and 15 county appraisers through SWFWMD</span></li>
+    <li><b>Wetlands</b><span>US Fish and Wildlife National Wetlands Inventory</span></li>
+    <li><b>Wetland and stormwater permits</b><span>Southwest Florida Water Management District</span></li>
+    <li><b>Contamination, tanks, brownfields, mitigation banks</b><span>Florida Department of Environmental Protection</span></li>
+    <li><b>Interchanges, traffic and truck counts, freight areas, ports, road projects</b><span>Florida Department of Transportation</span></li>
+    <li><b>Rail lines</b><span>Federal Railroad Administration</span></li>
+    <li><b>Transmission lines</b><span>HIFLD national infrastructure data</span></li>
+    <li><b>Opportunity Zones</b><span>US Department of Housing and Urban Development</span></li>
+    <li><b>Flood zones</b><span>FEMA National Flood Hazard Layer</span></li>
+    <li><b>Zoning, land use, competitive sites</b><span>Hillsborough County</span></li>
+  </ul>
+  <a class="btn big" href="map.html">Open the map</a>
+</section>
 
-    <section class="pane" id="pane-results" hidden>
-      <div class="bar"><span id="resInfo">Run a search to see properties here.</span>
-        <select id="sort" aria-label="Sort results">
-          <option value="bsf">Largest building</option><option value="ac">Most acres</option><option value="val">Highest value</option><option value="held">Longest held</option><option value="yr">Newest</option>
-        </select>
-        <button class="btn sm" id="csvBtn" type="button">CSV</button>
-      </div>
-      <ol id="results" class="list"></ol>
-    </section>
-
-    <section class="pane" id="pane-saved" hidden>
-      <div class="bar"><span id="savInfo"></span><button class="btn sm" id="savCsv" type="button">CSV</button></div>
-      <ol id="saved" class="list"></ol>
-    </section>
-  </aside>
-
-  <main class="mapwrap">
-    <div id="map"></div>
-    <div id="status" class="status" hidden></div>
-    <div id="layers" class="layers" hidden></div>
-    <article id="detail" class="detail" hidden></article>
-  </main>
-</div>
-<div id="toast" class="toast"></div>
-
-<script src="vendor/leaflet/leaflet.js"></script>
-<script src="vendor/turf.min.js"></script>
-<script src="js/config.js"></script>
-<script src="js/app.js"></script>
+<footer><span>Site Source</span><span>Public records lag and contain errors. Verify anything that matters with the source.</span></footer>
+<script>
+fetch('data/fl/counties.json').then(r => r.ok ? r.json() : null).then(j => {
+  if (!j) return; const n = Object.values(j).reduce((t, c) => t + c.n, 0);
+  if (n > 50000) document.getElementById('stParcels').textContent = n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1000) + 'k';
+}).catch(() => {});
+</script>
 </body>
 </html>

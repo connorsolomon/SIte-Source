@@ -11,10 +11,15 @@
     geocode: 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer',
 
     basemaps: {
+      satellite: { name: 'Satellite', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', labels: ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', roads: ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}' },
+      imagery: { name: 'Clean imagery', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}' },
       streets: { name: 'Streets', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}' },
-      light: { name: 'Light', url: ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', labels: ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}' },
-      satellite: { name: 'Satellite', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', labels: ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', roads: ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}' }
+      dark: { name: 'Dark', url: ESRI + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', labels: ESRI + 'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}' }
     },
+
+    // Our own index of every non residential Florida parcel, built from the DOR roll by tools/build_fl_index.py.
+    index: 'data/fl/',
+    liveCounties: ['Hillsborough', 'Charlotte', 'Citrus', 'DeSoto', 'Hardee', 'Hernando', 'Highlands', 'Lake', 'Levy', 'Manatee', 'Marion', 'Pasco', 'Pinellas', 'Polk', 'Sarasota', 'Sumter'],
 
     // Parcel sources. Hillsborough answers in under a second. The statewide roll covers every county but is slower.
     parcels: {
@@ -42,8 +47,8 @@
 
     // Map overlays. type "img" draws the server's own map image. type "vec" draws lines we style ourselves.
     overlays: [
-      { id: 'parcels', group: 'Parcels', name: 'Parcel lines (Hillsborough)', type: 'img', url: HC + 'InfoLayers/HC_ParcelsPublic/MapServer', layers: 'show:0', minZoom: 15, on: true, dynamic: [{ id: 0, source: { type: 'mapLayer', mapLayerId: 0 }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [60, 60, 60, 200], width: 0.75 } } } } }] },
-      { id: 'swfparcels', group: 'Parcels', name: 'Parcel lines (Pinellas, Pasco, Polk and 13 more counties)', type: 'img', url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer', layers: 'show:1,2,3,4,5,6,8,9,10,11,12,13,14,15,16', minZoom: 15, on: true, dynamic: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(i => ({ id: i, source: { type: 'mapLayer', mapLayerId: i }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [60, 60, 60, 200], width: 0.75 } } } } })) },
+      { id: 'parcels', group: 'Parcels', name: 'Parcel lines (Hillsborough)', type: 'img', url: HC + 'InfoLayers/HC_ParcelsPublic/MapServer', layers: 'show:0', minZoom: 15, on: true, dynamic: [{ id: 0, source: { type: 'mapLayer', mapLayerId: 0 }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } }] },
+      { id: 'swfparcels', group: 'Parcels', name: 'Parcel lines (Pinellas, Pasco, Polk and 13 more counties)', type: 'img', url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer', layers: 'show:1,2,3,4,5,6,8,9,10,11,12,13,14,15,16', minZoom: 15, on: true, dynamic: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(i => ({ id: i, source: { type: 'mapLayer', mapLayerId: i }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } })) },
       { id: 'compsites', group: 'Planning', name: 'Competitive sites (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:24', minZoom: 9, opacity: 0.75, identify: 24 },
       { id: 'zoning', group: 'Planning', name: 'Zoning (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:1', minZoom: 13, opacity: 0.55, identify: 0 },
       { id: 'flu', group: 'Planning', name: 'Future land use (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Planning/MapServer', layers: 'show:1', minZoom: 12, opacity: 0.5, identify: 1 },
@@ -56,8 +61,18 @@
       { id: 'cleanup', group: 'Environment', name: 'Contamination cleanup sites (DEP)', type: 'img', url: DEP + 'CLEANUP_SP/MapServer', layers: 'show:0', minZoom: 11, identify: 0 },
       { id: 'brown', group: 'Environment', name: 'Brownfields (DEP)', type: 'img', url: DEP + 'BROWNFIELD_AREAS/MapServer', layers: 'show:0,1', minZoom: 9, opacity: 0.7, identify: [1, 0] },
       { id: 'tanks', group: 'Environment', name: 'Storage tank facilities (DEP)', type: 'img', url: DEP + 'DWM_STCM/MapServer', layers: 'show:1', minZoom: 13, identify: 1 },
-      { id: 'aadt', group: 'Infrastructure', name: 'Traffic counts (FDOT AADT)', type: 'vec', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0', minZoom: 12, fields: 'AADT,ROADWAY,DESC_FRM,DESC_TO,YEAR_', color: '#e8833a', label: p => p.AADT ? Number(p.AADT).toLocaleString() + ' cars/day' : '' },
-      { id: 'rail', group: 'Infrastructure', name: 'Rail lines (FRA)', type: 'vec', url: 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0', minZoom: 10, fields: 'RROWNER1,TRKRGHTS1,TRKRGHTS2,YARDNAME,SUBDIV,TRACKS,NET', color: '#5b3a29', dash: '6 4', label: p => [p.RROWNER1, p.YARDNAME].filter(Boolean).join(' · ') }
+      { id: 'aadt', group: 'Logistics', name: 'Traffic counts (FDOT AADT)', type: 'vec', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0', minZoom: 12, fields: 'AADT,ROADWAY,DESC_FRM,DESC_TO,YEAR_', color: '#e8833a', label: p => p.AADT ? Number(p.AADT).toLocaleString() + ' cars/day' : '' },
+      { id: 'rail', group: 'Logistics', name: 'Rail lines (FRA)', type: 'vec', url: 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0', minZoom: 10, fields: 'RROWNER1,TRKRGHTS1,TRKRGHTS2,YARDNAME,SUBDIV,TRACKS,NET', color: '#5b3a29', dash: '6 4', label: p => [p.RROWNER1, p.YARDNAME].filter(Boolean).join(' · ') },
+      { id: 'interchg', group: 'Logistics', name: 'Interstate and highway interchanges (FDOT)', type: 'vec', geom: 'point', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/FDOT_Interchanges/FeatureServer/0', minZoom: 8, fields: 'ROADWAY,EXIT_NO,INTERCHG_T', color: '#ffd23f', label: p => 'Interchange' + (p.EXIT_NO ? ' · Exit ' + p.EXIT_NO : '') + (p.ROADWAY ? ' · Roadway ' + p.ROADWAY : '') },
+      { id: 'truck', group: 'Logistics', name: 'Truck traffic counts (FDOT)', type: 'vec', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Truck_Volume_TDA/FeatureServer/0', minZoom: 11, fields: 'TruckAADT,AADT,TFCTR,DESC_FRM,DESC_TO,YEAR_', color: '#ff5d8f', label: p => p.TruckAADT ? Number(p.TruckAADT).toLocaleString() + ' trucks/day' + (p.AADT ? ' of ' + Number(p.AADT).toLocaleString() : '') : '' },
+      { id: 'freight', group: 'Logistics', name: 'Freight intensive areas (FDOT)', type: 'vec', geom: 'poly', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Freight_Activity_Areas/FeatureServer/0', minZoom: 7, fields: 'DESCRIPT,Employment,Wages,TLA', color: '#ff9f1c', label: p => [p.DESCRIPT, p.Employment ? Number(p.Employment).toLocaleString() + ' freight jobs' : ''].filter(Boolean).join(' · ') },
+      { id: 'ilc', group: 'Logistics', name: 'Intermodal logistics centers (FDOT)', type: 'vec', geom: 'point', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/IntermodalLogisticsCenter/FeatureServer/0', minZoom: 6, fields: '*', color: '#00d1ff', label: p => [p.NAME, p.STATUS].filter(Boolean).join(' · ') || 'Intermodal logistics center' },
+      { id: 'seaport', group: 'Logistics', name: 'Seaports (FDOT)', type: 'vec', geom: 'point', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Seaport/FeatureServer/0', minZoom: 6, fields: '*', color: '#4cc9f0', label: p => p.SIS_NAME || 'Seaport' },
+      { id: 'fterm', group: 'Logistics', name: 'Freight and truck terminals (FDOT)', type: 'vec', geom: 'point', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/FreightTerminal/FeatureServer/0', minZoom: 9, fields: '*', color: '#b5179e', label: p => p.SIS_NAME || 'Freight terminal' },
+      { id: 'tpark', group: 'Logistics', name: 'Truck parking (FDOT)', type: 'vec', geom: 'point', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Truck_Parking_Locations/FeatureServer/1', minZoom: 9, fields: '*', color: '#f72585', label: p => [String(p.Location_Name || '').replace(/\s+/g, ' ').trim(), p.Type, p.Truck__Spaces_2024 ? p.Truck__Spaces_2024 + ' truck spaces' : ''].filter(Boolean).join(' · ') || 'Truck parking' },
+      { id: 'wp', group: 'Growth', name: 'Planned road projects 2027 to 2031 (FDOT work program)', type: 'vec', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/WorkProgram_2027_2031_AD_G1/FeatureServer/0', minZoom: 10, fields: 'DESCRIPTION,PROJECT_TYPE,PHASE_NAME,FISCAL_YEAR,AMOUNT,WPITEM', color: '#ffbe0b', dash: '2 6', weight: 5, label: p => [p.DESCRIPTION, p.PROJECT_TYPE, p.PHASE_NAME, p.FISCAL_YEAR ? 'FY ' + p.FISCAL_YEAR : '', p.AMOUNT ? '$' + Number(p.AMOUNT).toLocaleString() : ''].filter(Boolean).join(' · ') },
+      { id: 'oz', group: 'Growth', name: 'Opportunity Zones (HUD)', type: 'vec', geom: 'poly', url: 'https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/Opportunity_Zones/FeatureServer/13', where: "STUSAB='FL'", minZoom: 8, fields: 'GEOID10,COUNTY', color: '#9b5de5', label: p => 'Opportunity Zone · Tract ' + p.GEOID10 },
+      { id: 'power', group: 'Utilities', name: 'Power transmission lines (HIFLD)', type: 'vec', url: 'https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services/Electric_Power_Transmission_Lines/FeatureServer/0', minZoom: 10, fields: 'OWNER,VOLTAGE,VOLT_CLASS,SUB_1,SUB_2', color: '#ff006e', weight: 2, label: p => [p.VOLTAGE > 0 ? p.VOLTAGE + ' kV' : p.VOLT_CLASS, p.OWNER].filter(Boolean).join(' · ') }
     ],
 
     // Site checks run on every parcel you open.
@@ -67,6 +82,14 @@
       cleanup: DEP + 'CLEANUP_SP/MapServer/0',
       brownfield: DEP + 'BROWNFIELD_AREAS/MapServer/0',
       tanks: DEP + 'DWM_STCM/MapServer/1',
+      interchg: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/FDOT_Interchanges/FeatureServer/0',
+      power: 'https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services/Electric_Power_Transmission_Lines/FeatureServer/0',
+      oz: 'https://services.arcgis.com/VTyQ9soqVukalItT/arcgis/rest/services/Opportunity_Zones/FeatureServer/13',
+      freight: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Freight_Activity_Areas/FeatureServer/0',
+      wp: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/WorkProgram_2027_2031_AD_G1/FeatureServer/0',
+      truck: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Truck_Volume_TDA/FeatureServer/0',
+      aadt: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0',
+      rail: 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0',
       zoning: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer/0',
       flu: HC + 'DSD_Viewer_Services/DSD_Viewer_Planning/MapServer/1',
       compsite: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer/24'
