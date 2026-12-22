@@ -21,78 +21,54 @@
       <input id="q" type="search" placeholder="Address, or try: industrial 10k to 40k SF within 5 miles of Lakeland" aria-label="Search an address or describe what you want">
       <ul id="sugg" class="sugg" role="listbox" hidden></ul>
     </form>
+    <button class="btn ghost" id="savedBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Saved</span><b id="savN"></b></button>
     <button class="btn ghost" id="layersBtn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>Layers</span></button>
   </header>
 
   <aside class="side" id="side">
-    <nav class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="filter" aria-selected="true">Filters</button>
-      <button type="button" role="tab" data-tab="results" aria-selected="false">Results <b id="resN"></b></button>
-      <button type="button" role="tab" data-tab="saved" aria-selected="false">Saved <b id="savN"></b></button>
-    </nav>
-
     <section class="pane" id="pane-filter">
-      <div class="live" id="liveCount" aria-live="polite"><span class="n">Pick an area</span><span class="s">Then set filters. Results update as you go.</span></div>
+      <div class="seg" id="areaSeg">
+        <button type="button" data-area="view" aria-pressed="true">Map view</button>
+        <button type="button" data-area="radius" aria-pressed="false">Radius</button>
+        <button type="button" data-area="county" aria-pressed="false">County</button>
+      </div>
+      <div id="radiusRow" class="row" hidden>
+        <select id="radius" aria-label="Radius"><option value="0.5">Half mile</option><option value="1">1 mile</option><option value="3" selected>3 miles</option><option value="5">5 miles</option><option value="10">10 miles</option><option value="25">25 miles</option></select>
+        <p class="hint" id="pinHint">Search an address or right click the map to drop the pin.</p>
+      </div>
+      <div id="countyRow" class="row" hidden><select id="county" aria-label="County"></select></div>
 
-      <details class="fg" open>
-        <summary>Search area</summary>
-        <div class="seg" id="areaSeg">
-          <button type="button" data-area="view" aria-pressed="true">Map view</button>
-          <button type="button" data-area="radius" aria-pressed="false">Radius</button>
-          <button type="button" data-area="county" aria-pressed="false">County</button>
-        </div>
-        <div id="radiusRow" class="row" hidden>
-          <select id="radius" aria-label="Radius"><option value="0.5">Half mile</option><option value="1">1 mile</option><option value="3" selected>3 miles</option><option value="5">5 miles</option><option value="10">10 miles</option><option value="25">25 miles</option></select>
-          <p class="hint" id="pinHint">Search an address or right click the map to drop the pin.</p>
-        </div>
-        <div id="countyRow" class="row" hidden><select id="county" aria-label="County"></select></div>
-      </details>
+      <h4 class="lbl">Property type</h4>
+      <div class="chips" id="classChips"></div>
 
-      <details class="fg" open>
-        <summary>Property type</summary>
-        <div class="chips" id="classChips"></div>
-      </details>
+      <h4 class="lbl">Building SF</h4>
+      <div class="two"><input id="bsfMin" type="number" inputmode="numeric" min="0" step="1000" placeholder="Min"><input id="bsfMax" type="number" inputmode="numeric" min="0" step="1000" placeholder="Max"></div>
+      <h4 class="lbl">Land acres</h4>
+      <div class="two"><input id="acMin" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Min"><input id="acMax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Max"></div>
+      <h4 class="lbl">Owner</h4>
+      <select id="owner"><option value="">Any owner</option><option value="entity">LLC or company</option><option value="person">Individual</option><option value="trust">Trust or estate</option><option value="gov">Government</option></select>
 
-      <details class="fg" open>
-        <summary>Size</summary>
-        <label class="lbl">Building SF</label>
-        <div class="two"><input id="bsfMin" type="number" inputmode="numeric" min="0" step="1000" placeholder="Min"><input id="bsfMax" type="number" inputmode="numeric" min="0" step="1000" placeholder="Max"></div>
-        <div class="presets" data-for="bsf"><button type="button" data-v="0,5000">Under 5k</button><button type="button" data-v="5000,25000">5k to 25k</button><button type="button" data-v="25000,100000">25k to 100k</button><button type="button" data-v="100000,">100k+</button></div>
-        <label class="lbl">Land acres</label>
-        <div class="two"><input id="acMin" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Min"><input id="acMax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Max"></div>
-        <div class="presets" data-for="ac"><button type="button" data-v="1,5">1 to 5</button><button type="button" data-v="5,20">5 to 20</button><button type="button" data-v="20,100">20 to 100</button><button type="button" data-v="100,">100+</button></div>
-        <label class="lbl">Year built</label>
+      <details class="fg" id="moreF">
+        <summary>More filters</summary>
+        <h4 class="lbl">Year built</h4>
         <div class="two"><input id="yrMin" type="number" inputmode="numeric" min="1800" max="2100" placeholder="From"><input id="yrMax" type="number" inputmode="numeric" min="1800" max="2100" placeholder="To"></div>
-        <label class="lbl">Land use</label>
-        <select id="cover"><option value="">Any building coverage</option><option value="low">Excess land: building covers under 20% of the lot</option><option value="mid">Normal: 20% to 45%</option><option value="high">Dense: over 45%</option><option value="none">No building on the parcel</option></select>
-      </details>
-
-      <details class="fg">
-        <summary>Value and sales</summary>
-        <label class="lbl">Just value ($)</label>
-        <div class="two"><input id="jvMin" type="number" inputmode="numeric" min="0" step="100000" placeholder="Min"><input id="jvMax" type="number" inputmode="numeric" min="0" step="100000" placeholder="Max"></div>
-        <label class="lbl">Last sale year</label>
+        <h4 class="lbl">Building coverage</h4>
+        <select id="cover"><option value="">Any</option><option value="low">Excess land, under 20%</option><option value="mid">Normal, 20% to 45%</option><option value="high">Dense, over 45%</option><option value="none">No building</option></select>
+        <h4 class="lbl">Just value</h4>
+        <div class="two"><input id="jvMin" type="number" inputmode="numeric" min="0" step="100000" placeholder="Min $"><input id="jvMax" type="number" inputmode="numeric" min="0" step="100000" placeholder="Max $"></div>
+        <h4 class="lbl">Last sale year</h4>
         <div class="two"><input id="soldFrom" type="number" inputmode="numeric" min="1900" max="2100" placeholder="From"><input id="soldTo" type="number" inputmode="numeric" min="1900" max="2100" placeholder="To"></div>
-        <label class="check-row"><input id="qualOnly" type="checkbox"> Arm's length sales only (good for comps)</label>
-        <label class="lbl">Hold time</label>
-        <select id="held"><option value="">Any hold time</option><option value="5">Owned 5+ years</option><option value="10">Owned 10+ years</option><option value="15">Owned 15+ years</option><option value="20">Owned 20+ years</option><option value="30">Owned 30+ years</option></select>
-      </details>
-
-      <details class="fg">
-        <summary>Owner</summary>
-        <select id="owner"><option value="">Any owner type</option><option value="entity">Company or LLC</option><option value="person">Individual</option><option value="trust">Trust or estate</option><option value="gov">Government</option></select>
-        <label class="check-row"><input id="oos" type="checkbox"> Mailing address outside Florida</label>
-        <label class="check-row"><input id="absentee" type="checkbox"> Absentee: mail goes to another city</label>
-        <label class="lbl">Owner portfolio in this county</label>
-        <select id="port"><option value="">Any size</option><option value="1">Owns only this one</option><option value="2-5">Owns 2 to 5</option><option value="6">Owns 6 or more</option></select>
+        <label class="check-row"><input id="qualOnly" type="checkbox"> Arm's length sales only</label>
+        <h4 class="lbl">Hold time</h4>
+        <select id="held"><option value="">Any</option><option value="5">5+ years</option><option value="10">10+ years</option><option value="15">15+ years</option><option value="20">20+ years</option><option value="30">30+ years</option></select>
+        <label class="check-row"><input id="oos" type="checkbox"> Owner mails outside Florida</label>
+        <label class="check-row"><input id="absentee" type="checkbox"> Owner mails to another city</label>
+        <h4 class="lbl">Owner portfolio in county</h4>
+        <select id="port"><option value="">Any</option><option value="1">Owns just this one</option><option value="2-5">Owns 2 to 5</option><option value="6">Owns 6+</option></select>
+        <h4 class="lbl">Prospect score</h4>
+        <select id="scoreMin"><option value="">Any</option><option value="40">40+</option><option value="55">55+</option><option value="70">70+</option></select>
         <input id="ownerQ" type="text" placeholder="Owner name contains" aria-label="Owner name contains">
-        <input id="zipQ" type="text" inputmode="numeric" placeholder="ZIP codes, comma separated" aria-label="ZIP codes">
-      </details>
-
-      <details class="fg">
-        <summary>Prospect score</summary>
-        <p class="hint">Scores each parcel 0 to 100 on signals that point to a willing seller: long hold, out of state or absentee owner, trusts and estates, older buildings, excess land and big unrealized gains.</p>
-        <select id="scoreMin"><option value="">Any score</option><option value="40">40+ worth a look</option><option value="55">55+ strong</option><option value="70">70+ call first</option></select>
+        <input id="zipQ" type="text" inputmode="numeric" placeholder="ZIP codes" aria-label="ZIP codes">
       </details>
 
       <div class="actions">
@@ -103,18 +79,19 @@
     </section>
 
     <section class="pane" id="pane-results" hidden>
-      <div id="dash" class="dash"></div>
       <div class="bar">
+        <button class="btn sm ghost" type="button" data-go="filter">Filters</button>
+        <span id="resInfo"></span>
         <select id="sort" aria-label="Sort results">
-          <option value="score">Prospect score</option><option value="bsf">Largest building</option><option value="ac">Most acres</option><option value="val">Highest value</option><option value="held">Longest held</option><option value="sold">Most recent sale</option><option value="psf">Sale $ per SF</option><option value="yr">Newest building</option>
+          <option value="score">Best prospects</option><option value="bsf">Largest building</option><option value="ac">Most acres</option><option value="held">Longest held</option><option value="sold">Recently sold</option><option value="val">Highest value</option>
         </select>
-        <button class="btn sm ghost" id="csvBtn" type="button">Export CSV</button>
+        <button class="btn sm ghost" id="csvBtn" type="button" title="Export CSV">CSV</button>
       </div>
       <ol id="results" class="list"></ol>
     </section>
 
     <section class="pane" id="pane-saved" hidden>
-      <div class="bar"><span id="savInfo"></span><button class="btn sm ghost" id="savCsv" type="button">Export CSV</button></div>
+      <div class="bar"><button class="btn sm ghost" type="button" data-go="filter">Back</button><span id="savInfo"></span><button class="btn sm ghost" id="savCsv" type="button">CSV</button></div>
       <ol id="saved" class="list"></ol>
     </section>
   </aside>

@@ -127,9 +127,10 @@ $('layersBtn').onclick = () => { const el = $('layers'); el.hidden = !el.hidden;
 /* ---------- owners and scoring ---------- */
 const ENTITY = ['LLC', ' INC', 'CORP', 'LTD', 'TRUST', ' LP', 'L P', 'LLP', 'COMPANY', ' CO ', 'HOLDING', 'PROPERT', 'PARTNERS', 'INVEST', 'ASSOC', 'BANK', 'REALTY', 'GROUP', 'ENTERPRISE', 'FUND', 'CAPITAL', 'VENTURE', 'DEVELOP', 'LIMITED', 'MANAGEMENT'];
 const GOV = /\b(COUNTY|CITY OF|STATE OF|BOARD OF|SCHOOL BOARD|UNITED STATES|AUTHORITY|DISTRICT|TOWN OF|VILLAGE OF|DEPT|DEPARTMENT|TIITF|TRUSTEES OF THE INTERNAL)\b/;
+const CORP = /\b(LLC|L L C|INC|CORP|CORPORATION|LP|LLLP|LLP|LTD|PLLC|PA)\b/;
 const TRUST = /\b(TRUST|TRUSTEE|TR|ESTATE|EST OF|HEIRS|LIVING|REVOCABLE|REV|LIFE ESTATE|DECEASED)\b/;
 const isEntity = n => { const u = ' ' + String(n || '').toUpperCase() + ' '; return ENTITY.some(w => u.includes(w)); };
-const ownerType = n => { const u = String(n || '').toUpperCase(); if (!u) return ''; if (GOV.test(u)) return 'gov'; if (TRUST.test(u)) return 'trust'; return isEntity(u) ? 'entity' : 'person'; };
+const ownerType = n => { const u = String(n || '').toUpperCase(); if (!u) return ''; if (GOV.test(u)) return 'gov'; if (CORP.test(u)) return 'entity'; if (TRUST.test(u.replace(/REAL ESTATE/g, ''))) return 'trust'; return isEntity(u) ? 'entity' : 'person'; };
 const OWNER_LABEL = { gov: 'Government owner', trust: 'Trust or estate', entity: 'Company owner', person: 'Individual owner' };
 const normCity = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '');
 
@@ -486,7 +487,7 @@ let moveTimer = null;
 function onMove() { if (!everRan || F.area !== 'view') return; clearTimeout(moveTimer); moveTimer = setTimeout(() => run({ auto: true }), 400); }
 $('runBtn').onclick = () => run();
 
-function liveMsg(n, s) { $('liveCount').innerHTML = `<span class="n">${esc(n)}</span><span class="s">${esc(s)}</span>`; }
+function liveMsg(n, s) { $('resInfo').textContent = n; $('runBtn').textContent = /^\d/.test(n) ? 'Show ' + n : 'Show properties'; $('srcHint').textContent = s || ''; }
 
 const SORTS = {
   score: p => -scoreOf(p), bsf: p => -(p.bsf || 0), ac: p => -(p.ac || 0), val: p => -(p.jv || 0),
@@ -506,10 +507,8 @@ function drawResults() {
     m.addTo(resLayer); markerOf.set(p.id, m);
   }
   const n = results.length;
-  $('resN').textContent = n ? short(n) : '';
   const sf = results.reduce((t, p) => t + (p.bsf || 0), 0), ac = results.reduce((t, p) => t + (p.ac || 0), 0);
   if (everRan) liveMsg(n ? `${fmt(n)} properties` : 'No matches', n ? `${short(sf)} SF · ${fmt(ac, 0)} acres${poolLive ? '' : ` · ${fmt(pool.length)} parcels in the area`}` : 'Widen the area or loosen a filter.');
-  drawDash(sf, ac);
   drawLegend();
   shown = 300; drawList();
 }
@@ -520,13 +519,11 @@ function drawList() {
 }
 function cardHtml(p) {
   const k = classOf(p), s = scoreOf(p), held = p.saleYr ? NOW_YR - p.saleYr : null;
-  const tags = [p.mailState && p.mailState !== 'FL' ? '<span class="tag a">Out of state</span>' : '', held >= 20 ? `<span class="tag g">Held ${held}y</span>` : '', ownerType(p.owner) === 'trust' ? '<span class="tag b">Trust</span>' : ''].join('');
-  const psf = p.salePrc > 1000 && p.bsf && p.salePrc / p.bsf >= 2 ? `$${fmt(p.salePrc / p.bsf)}/SF` : '';
   return `<li><button type="button" class="card" data-id="${esc(p.id)}" aria-current="${p.id === selId}">
     <span class="t"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(p.site || p.pid)}</span><span class="score ${scoreCls(s)}" title="Prospect score">${s}</span>
     <span class="u">${esc(useName(p))}${p.city ? ' · ' + esc(p.city) : ''}</span><span></span>
-    <span class="m">${p.bsf ? `<b>${fmt(p.bsf)}</b><span>SF</span>` : ''}${p.ac ? `<b>${fmt(p.ac, 2)}</b><span>ac</span>` : ''}${p.yr ? `<span>Built</span><b>${p.yr}</b>` : ''}${p.saleYr ? `<span>Sold</span><b>${p.saleYr}</b>` : ''}${psf ? `<b>${psf}</b>` : ''}</span>
-    <span class="o">${esc(p.owner || '')} ${tags}</span></button></li>`;
+    <span class="m">${p.bsf ? `<b>${fmt(p.bsf)}</b><span>SF</span>` : ''}${p.ac ? `<b>${fmt(p.ac, 2)}</b><span>ac</span>` : ''}${p.yr ? `<span>Built</span><b>${p.yr}</b>` : ''}${held != null ? `<span>Held</span><b>${held}y</b>` : ''}</span>
+    <span class="o">${esc(p.owner || '')}</span></button></li>`;
 }
 $('results').onclick = e => {
   if (e.target.closest('[data-more]')) { shown += 300; drawList(); return; }
@@ -535,35 +532,6 @@ $('results').onclick = e => {
 };
 $('sort').onchange = drawList;
 
-const BINS = [[0, 5000, 'Under 5k'], [5000, 10000, '5k to 10k'], [10000, 25000, '10k to 25k'], [25000, 50000, '25k to 50k'], [50000, 100000, '50k to 100k'], [100000, 1e12, '100k+']];
-function drawDash(sf, ac) {
-  if (!results.length) { $('dash').innerHTML = ''; return; }
-  const byC = {}; for (const p of results) { const k = classOf(p)?.id || 'x'; byC[k] = (byC[k] || 0) + 1; }
-  const tot = results.length;
-  const withB = results.filter(p => p.bsf);
-  const vpsf = median(withB.filter(p => p.bsf >= 1500).map(p => p.jv / p.bsf));
-  const sold = results.filter(p => p.salePrc > 1000 && p.saleYr >= NOW_YR - 3 && p.bsf >= 1500 && (p.saleQ == null || qualified(p.saleQ)));
-  const spsf = median(sold.map(p => p.salePrc / p.bsf));
-  const hot = results.filter(p => scoreOf(p) >= 55).length;
-  const bins = BINS.map(([a, z]) => withB.filter(p => p.bsf >= a && p.bsf < z).length);
-  const mx = Math.max(1, ...bins);
-  $('dash').innerHTML = `<div class="kpis">
-      <div class="kpi"><span>Properties</span><b>${fmt(tot)}</b></div>
-      <div class="kpi"><span>Building SF</span><b>${short(sf)}</b></div>
-      <div class="kpi"><span>Acres</span><b>${fmt(ac, 0)}</b></div>
-      <div class="kpi"><span>Median value per SF</span><b>${vpsf ? '$' + fmt(vpsf) : 'n/a'}</b></div>
-      <div class="kpi"><span>Sale $/SF last 3 yrs</span><b>${spsf ? '$' + fmt(spsf) : 'n/a'}</b></div>
-      <div class="kpi"><span>Score 55+</span><b>${fmt(hot)}</b></div>
-    </div>
-    <div class="stack">${C.classes.filter(k => byC[k.id]).map(k => `<i style="width:${100 * byC[k.id] / tot}%;background:${k.color}" title="${esc(k.name)}"></i>`).join('')}</div>
-    <div class="leg">${C.classes.filter(k => byC[k.id]).map(k => `<span><i class="dot" style="background:${k.color}"></i>${esc(k.name)} ${fmt(byC[k.id])}</span>`).join('')}</div>
-    ${withB.length ? `<h4>Building size. Click a bar to filter</h4><div class="hist">${bins.map((n, i) => `<button type="button" data-bin="${i}" title="${BINS[i][2]}: ${fmt(n)}"><small>${short(n)}</small><i style="height:${Math.max(3, 52 * n / mx)}px"></i><span>${BINS[i][2]}</span></button>`).join('')}</div>` : ''}`;
-}
-$('dash').onclick = e => {
-  const b = e.target.closest('[data-bin]'); if (!b) return;
-  const [a, z] = BINS[+b.dataset.bin]; $('bsfMin').value = a || ''; $('bsfMax').value = z < 1e12 ? z : '';
-  store.set('filters', readF()); applyFilters();
-};
 function drawLegend() {
   const ids = new Set(results.map(p => classOf(p)?.id));
   const el = $('legend');
@@ -625,36 +593,41 @@ function openParcel(p, opt = {}) {
   const k = classOf(p), c = centroid(p) || map.getCenter();
   const saved = savedList().find(s => s.id === p.id);
   const s = scoreOf(p);
-  const kv = [['Building', p.bsf ? fmt(p.bsf) + ' SF' : ''], ['Land', p.ac ? fmt(p.ac, 2) + ' ac' : ''], ['Built', p.yr || ''], ['Just value', money(p.jv)], ['Land value', money(p.land)], ['Value per SF', p.jv && p.bsf >= 1500 ? '$' + fmt(p.jv / p.bsf) : ''], ['Last sale', p.salePrc > 100 ? money(p.salePrc) : ''], ['Sold', p.saleDate || ''], ['Sale per SF', p.salePrc > 1000 && p.bsf ? '$' + fmt(p.salePrc / p.bsf) : ''], ['Coverage', coverage(p) ? fmt(100 * coverage(p)) + '%' : ''], ['Land per acre', p.land && p.ac ? '$' + short(p.land / p.ac) : ''], ['Buildings', p.bldgs > 1 ? p.bldgs : '']].filter(x => x[1] !== '' && x[1] != null);
+  const kv = [['Building', p.bsf ? fmt(p.bsf) + ' SF' : ''], ['Land', p.ac ? fmt(p.ac, 2) + ' ac' : ''], ['Built', p.yr || ''], ['Just value', money(p.jv)], ['Last sale', p.salePrc > 100 ? money(p.salePrc) : ''], ['Sold', p.saleDate || '']].filter(x => x[1] !== '' && x[1] != null);
+  const more = [['Land value', money(p.land)], ['Value per SF', p.jv && p.bsf >= 1500 ? '$' + fmt(p.jv / p.bsf) : ''], ['Sale per SF', p.salePrc > 1000 && p.bsf ? '$' + fmt(p.salePrc / p.bsf) : ''], ['Coverage', coverage(p) ? fmt(100 * coverage(p)) + '%' : ''], ['Land per acre', p.land && p.ac ? '$' + short(p.land / p.ac) : ''], ['Buildings', p.bldgs > 1 ? p.bldgs : ''], ['Parcel ID', p.pid]].filter(x => x[1] !== '' && x[1] != null);
   const ot = ownerType(p.owner);
-  const flags = [p.mailState && p.mailState !== 'FL' ? `<span class="tag a">Out of state owner</span>` : '', ot ? `<span class="tag ${ot === 'trust' ? 'b' : ''}">${OWNER_LABEL[ot]}</span>` : '', p.port > 1 ? `<span class="tag">Owns ${p.port} parcels in county</span>` : ''].join(' ');
+  const llc = ot === 'entity';
+  const flags = [p.mailState && p.mailState !== 'FL' ? `<span class="tag a">Out of state</span>` : '', ot ? `<span class="tag ${ot === 'trust' ? 'b' : ''}">${OWNER_LABEL[ot]}</span>` : '', p.saleYr ? `<span class="tag">Held ${NOW_YR - p.saleYr} years</span>` : '', p.port > 1 ? `<span class="tag">Owns ${p.port} in county</span>` : ''].join(' ');
   const src = p.liveSrc || p.src;
-  const srcName = src === 'idx' ? 'Florida DOR 2025 tax roll, Site Source index' : C.parcels[src]?.name || '';
+  const srcName = src === 'idx' ? 'Florida DOR 2025 tax roll' : C.parcels[src]?.name || '';
   const sales = [[p.saleDate, p.salePrc, p.saleQ], [p.sale2Yr, p.sale2Prc]].filter(x => x[0] && x[1] > 100);
+  const fold = (title, body, open) => `<details class="fold"${open ? ' open' : ''}><summary>${title}</summary><div class="fbody">${body}</div></details>`;
   $('detail').innerHTML = `<div class="dhead"><button class="x" type="button" data-act="close" aria-label="Close">×</button>
     <div class="dial" style="background:conic-gradient(${s >= 55 ? 'var(--acc)' : s >= 40 ? 'var(--amber)' : 'var(--mut2)'} ${s * 3.6}deg,var(--line) 0)" title="Prospect score"><b>${s}</b></div>
     <h2>${esc(p.site || 'No site address')}</h2>
     <div class="sub"><i class="dot" style="background:${k?.color || '#999'}"></i>${esc(useName(p))} · ${esc([p.city, p.zip].filter(Boolean).join(' '))}${p.county ? ' · ' + esc(p.county) + ' County' : ''}</div></div>
   <div class="dbody">
+  <div class="owner">
+    <span class="olbl">Owner</span>
+    <div class="oname">${esc(p.owner || 'Not listed')}</div>
+    <div class="omail">${esc(p.mail || '')}</div>
+    <div class="oflags">${flags}</div>
+    ${llc ? `<div class="llc"><div><b>This owner is a company.</b><span>Sunbiz shows the officers, managers and registered agent behind it.</span></div><a class="btn sm pri" href="${sunbiz(p.owner)}" target="_blank" rel="noopener">Find the people</a></div>` : ''}
+    <div id="port"></div>
+  </div>
   <div class="kv">${kv.map(([a, b]) => `<div><span>${a}</span><b>${esc(b)}</b></div>`).join('')}</div>
-  <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${isEntity(p.owner) ? `<a href="${sunbiz(p.owner)}" target="_blank" rel="noopener">Sunbiz</a>` : ''}${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">HCPA</a><a href="https://publicaccess.hillsclerk.com/oripublicaccess/" target="_blank" rel="noopener">Clerk records</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser record</a>` : ''}<a href="#" data-act="near">Find similar nearby</a></div>
-  <div class="sec"><h3>Why it scores ${s}</h3><div class="reasons">${(p._reasons || []).map(([t, v]) => `<div><span>${esc(t)}</span><b>${v > 0 ? '+' : ''}${v}</b></div>`).join('') || '<span class="hint">No seller signals.</span>'}</div></div>
-  <div class="sec"><h3>Location</h3><div id="loc"><div class="skel"></div><div class="skel" style="width:70%"></div></div></div>
-  <div class="sec"><h3>Site checks</h3><div id="checks">${p.geom ? '<div class="skel"></div><div class="skel" style="width:60%"></div>' : '<p class="hint">Loading the parcel outline…</p>'}</div></div>
-  <div class="sec"><h3>Owner</h3><div class="rows">
-    <div><span>Name</span>${esc(p.owner || '')}</div>
-    <div><span>Mailing</span>${esc(p.mail || '')}</div>
-    <div><span>Signals</span><div>${flags}</div></div>
-    <div><span>Parcel ID</span><div>${esc(p.pid)} <button class="btn sm ghost" type="button" data-act="copy">Copy</button></div></div>
-  </div><div id="port" style="margin-top:10px"></div></div>
-  ${sales.length ? `<div class="sec"><h3>Sales</h3><div class="rows">${sales.map(([d, pr, q]) => `<div><span>${esc(d)}</span><div>${money(pr)}${p.bsf ? ` · $${fmt(pr / p.bsf)}/SF` : ''}${p.ac ? ` · $${short(pr / p.ac)}/ac` : ''}${q != null && String(q).trim() ? (qualified(q) ? ' <span class="tag g">Arm\'s length</span>' : ' <span class="tag">Not arm\'s length</span>') : ''}</div></div>`).join('')}</div></div>` : ''}
-  <div class="sec" id="hitsSec" ${opt.hits?.length ? '' : 'hidden'}><h3>Layers at this spot</h3><div id="hits">${(opt.hits || []).join('')}</div></div>
-  <div class="sec"><h3>${saved ? 'Saved prospect' : 'Save as prospect'}</h3><div class="save">
+  <div class="links"><a href="${gmaps(c)}" target="_blank" rel="noopener">Google Maps</a><a href="${street(c)}" target="_blank" rel="noopener">Street View</a>${src === 'hc' ? `<a href="https://gis.hcpafl.org/propertysearch/" target="_blank" rel="noopener">Appraiser</a>` : ''}${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener">Appraiser</a>` : ''}<a href="#" data-act="near">Similar nearby</a></div>
+  ${fold(`Why it scores ${s}`, `<div class="reasons">${(p._reasons || []).map(([t, v]) => `<div><span>${esc(t)}</span><b>${v > 0 ? '+' : ''}${v}</b></div>`).join('') || '<span class="hint">No seller signals.</span>'}</div>`)}
+  ${fold('Location', '<div id="loc"><div class="skel"></div></div>')}
+  ${fold('Site checks', `<div id="checks">${p.geom ? '<div class="skel"></div>' : '<p class="hint">Loading the parcel outline…</p>'}</div>`)}
+  ${fold('Property details', `<div class="rows">${more.map(([a, b]) => `<div><span>${a}</span><div>${esc(b)}${a === 'Parcel ID' ? ' <button class="btn sm ghost" type="button" data-act="copy">Copy</button>' : ''}</div></div>`).join('')}${sales.map(([d, pr, q]) => `<div><span>Sale ${esc(d)}</span><div>${money(pr)}${p.bsf ? ` · $${fmt(pr / p.bsf)}/SF` : ''}${q != null && String(q).trim() ? (qualified(q) ? ' <span class="tag g">Arm\'s length</span>' : '') : ''}</div></div>`).join('')}</div>`)}
+  <div id="hitsSec" ${opt.hits?.length ? '' : 'hidden'}>${fold('Layers at this spot', `<div id="hits">${(opt.hits || []).join('')}</div>`, true)}</div>
+  ${fold(saved ? 'Saved prospect' : 'Save as prospect', `<div class="save">
     <select id="svStatus" aria-label="Status">${C.statuses.map(x => `<option ${saved?.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
     <textarea id="svNotes" rows="3" placeholder="Notes" aria-label="Notes">${esc(saved?.notes || '')}</textarea>
     <div class="actions" style="position:static;padding:0;background:none"><button class="btn pri" type="button" data-act="save">${saved ? 'Update' : 'Save'}</button>${saved ? '<button class="btn ghost" type="button" data-act="unsave">Remove</button>' : ''}</div>
-  </div></div>
-  <p class="hint" style="margin-top:14px">Source: ${esc(srcName)}. Public records lag and contain errors. Verify before you act.</p></div>`;
+  </div>`, !!saved)}
+  <p class="hint" style="margin-top:14px">Source: ${esc(srcName)}. Public records lag. Verify before you act.</p></div>`;
   $('detail').hidden = false; if (!opt.keep) $('detail').scrollTop = 0;
   locationIntel(p);
   if (p.geom) siteChecks(p);
@@ -707,11 +680,11 @@ async function portfolio(p) {
   }
   const box = el(); if (!box) return;
   const others = rows.filter(r => r.PARCEL_ID !== p.pid);
-  if (!others.length) { box.innerHTML = `<p class="hint">This is the only Florida parcel under this exact owner name.</p>`; return; }
+  if (!others.length) { box.innerHTML = `<p class="hint">Only Florida parcel under this owner name.</p>`; return; }
   const jv = rows.reduce((t, r) => t + (r.JV || 0), 0), sf = rows.reduce((t, r) => t + (r.TOT_LVG_AR || 0), 0);
-  box.innerHTML = `<div class="check info"><i></i><div><b>${rows.length}${rows.length >= 200 ? '+' : ''} Florida parcels</b> under this owner name<small>${short(sf)} SF of buildings · ${money(jv)} total just value</small></div></div>
+  box.innerHTML = `<details class="fold port"><summary>Owns ${rows.length}${rows.length >= 200 ? '+' : ''} Florida parcels · ${short(sf)} SF · ${money(jv)}</summary>
     <div class="plist">${others.slice(0, 12).map((r) => `<button type="button" data-port="${rows.indexOf(r)}"><b>${esc(r.PHY_ADDR1 || r.PARCEL_ID)}</b><span>${r.TOT_LVG_AR ? short(r.TOT_LVG_AR) + ' SF' : r.LND_SQFOOT ? fmt(r.LND_SQFOOT / 43560, 1) + ' ac' : ''}</span><small>${esc([C.use[String(r.DOR_UC || '').slice(1, 3)], r.PHY_CITY, COUNTY_OF[r.CO_NO] ? COUNTY_OF[r.CO_NO] + ' County' : ''].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>
-    ${others.length > 12 ? `<p class="hint">Plus ${others.length - 12} more.</p>` : ''}`;
+    ${others.length > 12 ? `<p class="hint">Plus ${others.length - 12} more.</p>` : ''}</details>`;
 }
 
 /* ---------- location intel ---------- */
@@ -890,13 +863,14 @@ async function openSaved(s) {
 $('saved').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openSaved(savedList().find(s => s.id === b.dataset.id)); };
 $('savCsv').onclick = () => { const l = savedList(); l.length ? download('site-source-saved.csv', csv(l)) : toast('Nothing saved yet.'); };
 
-/* ---------- tabs ---------- */
+/* ---------- panels ---------- */
 function tab(t) {
-  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
   for (const id of ['filter', 'results', 'saved']) $('pane-' + id).hidden = id !== t;
+  $('savedBtn').setAttribute('aria-pressed', String(t === 'saved'));
   $('side').classList.add('open');
 }
-document.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); };
+$('side').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) tab(b.dataset.go); });
+$('savedBtn').onclick = () => tab($('pane-saved').hidden ? 'saved' : (results.length ? 'results' : 'filter'));
 $('sideToggle').onclick = () => $('side').classList.toggle('open');
 
 /* ---------- search bar ---------- */

@@ -37,24 +37,23 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .fab{display:none}
 
 .side{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0;background:var(--panel)}
-.tabs{display:flex;padding:8px 10px 0;gap:4px;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;min-height:42px;border:0;background:none;border-bottom:2px solid transparent;font-weight:500;color:var(--mut)}
-.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
-.tabs b{font-weight:600;font-size:11px;color:var(--acc);margin-left:3px}
-.pane{overflow:auto;flex:1;padding:14px}
-#pane-results,#pane-saved{padding:0;display:flex;flex-direction:column}
+.pane{overflow:auto;flex:1;padding:16px;display:grid;align-content:start;gap:8px}
+#savedBtn b{font-size:12px;color:var(--acc)}
+.lbl{display:block;font:500 12px/1 Inter,sans-serif;color:var(--mut);margin:10px 0 0}
+#pane-results,#pane-saved{padding:0;display:flex;flex-direction:column;gap:0}
+.bar #resInfo{flex:1;color:var(--ink);font-weight:500}
 
 .live{display:grid;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r);background:linear-gradient(135deg,rgba(25,211,138,.10),rgba(79,140,255,.06));margin-bottom:12px}
 .live .n{font:600 22px/1.15 "Space Grotesk",Inter,sans-serif}
 .live .s{color:var(--mut);font-size:13px}
-.fg{border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);margin-bottom:10px;padding:0 12px}
+.fg{border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);margin-top:12px;padding:0 12px}
 .fg>summary{list-style:none;cursor:pointer;padding:12px 0;font:600 14px/1.2 "Space Grotesk",Inter,sans-serif;display:flex;justify-content:space-between;align-items:center}
 .fg>summary::-webkit-details-marker{display:none}
 .fg>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);margin-top:-4px;transition:transform .15s}
 .fg[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
 .fg[open]{padding-bottom:12px}
 .fg>*:not(summary){margin-top:8px}
-.lbl{display:block;font-size:12px;color:var(--mut);margin-top:12px!important;font-weight:500}
+.fg .lbl{margin-top:12px}
 .row{display:grid;gap:6px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pane input[type=number],.pane input[type=text],.pane select{width:100%;height:38px;font-size:14px;padding:0 10px;border:1px solid var(--line2);border-radius:9px;background:var(--bg)}
@@ -190,3 +189,24 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
   .legend{bottom:120px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.owner{margin:14px 0 4px;padding:14px;border:1px solid var(--line2);border-radius:14px;background:linear-gradient(135deg,rgba(25,211,138,.08),rgba(79,140,255,.04));display:grid;gap:4px}
+.olbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.oname{font:600 18px/1.25 "Space Grotesk",Inter,sans-serif}
+.omail{font-size:13px;color:var(--mut)}
+.oflags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.llc{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+.llc div{display:grid;font-size:12px}.llc span{color:var(--mut)}
+.fold{border-top:1px solid var(--line)}
+.fold>summary{list-style:none;cursor:pointer;padding:13px 0;font:600 13px/1.2 Inter,sans-serif;display:flex;justify-content:space-between;align-items:center}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);margin-top:-3px}
+.fold[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.fbody{padding-bottom:12px}
+.owner .fold{border-top:1px solid var(--line);margin-top:8px}
+.owner .fold>summary{font-weight:500;color:var(--ink);font-size:12px;padding:10px 0 4px}
+.detail .kv{margin:12px 0}
+.detail .kv{display:flex;flex-wrap:wrap}
+.detail .kv>div{flex:1 1 30%}
+.dhead h2,.dhead .sub{padding-right:64px}
+.llc .btn{flex:0 0 auto;white-space:nowrap}
