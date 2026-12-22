@@ -77,7 +77,7 @@ const ExportLayer = L.TileLayer.extend({
 });
 
 /* ---------- overlays ---------- */
-const active = new Set(store.get('layers2', C.overlays.filter(o => o.on).map(o => o.id)));
+const active = new Set(store.get('layers3', C.overlays.filter(o => o.on).map(o => o.id)));
 const live = {};
 function envelope(b = map.getBounds()) { return { xmin: b.getWest(), ymin: b.getSouth(), xmax: b.getEast(), ymax: b.getNorth(), spatialReference: { wkid: 4326 } }; }
 async function drawVec(o) {
@@ -97,7 +97,7 @@ function toggleOverlay(o, on) {
     if (o.type === 'img') live[o.id] = new ExportLayer(o).addTo(map);
     else {
       live[o.id] = L.geoJSON(null, {
-        style: { color: o.color, weight: o.weight || 3, dashArray: o.dash, opacity: .95, fillColor: o.color, fillOpacity: o.geom === 'poly' ? .16 : 0 },
+        style: { color: o.color, weight: o.weight || 3, dashArray: o.dash, opacity: o.opacity || .95, fillColor: o.color, fillOpacity: o.fill ?? (o.geom === 'poly' ? .16 : 0) }, interactive: o.interactive !== false,
         pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, color: '#0b0f14', weight: 2, fillColor: o.color, fillOpacity: 1 }),
         onEachFeature: (f, l) => { const t = o.label(f.properties); if (t) l.bindTooltip(esc(t), { sticky: true }); }
       }).addTo(map);
@@ -107,7 +107,7 @@ function toggleOverlay(o, on) {
     active.delete(o.id);
     if (live[o.id]) { map.removeLayer(live[o.id]); delete live[o.id]; }
   }
-  store.set('layers2', [...active]);
+  store.set('layers3', [...active]);
 }
 map.on('moveend', () => { for (const o of C.overlays) if (o.type === 'vec' && active.has(o.id)) drawVec(o); renderLayers(); onMove(); });
 
@@ -831,7 +831,7 @@ function chk(kind, title, note) { return `<div class="check ${kind}"><i></i><div
 const SWF_COUNTIES = ['Hillsborough', 'Pinellas', 'Pasco', 'Hernando', 'Citrus', 'Sumter', 'Polk', 'Manatee', 'Sarasota', 'Hardee', 'DeSoto', 'Charlotte', 'Highlands', 'Levy', 'Marion', 'Lake'];
 async function siteChecks(p) {
   const id = p.id, out = {};
-  const put = (k, html) => { out[k] = html; if (cur?.id !== id) return; const order = ['wet', 'erp', 'zon', 'flu', 'comp', 'clean', 'brown', 'tank', 'flood']; $('checks').innerHTML = order.filter(x => out[x]).map(x => out[x]).join('') || '<div class="skel"></div>'; };
+  const put = (k, html) => { out[k] = html; if (cur?.id !== id) return; const order = ['sewer', 'wet', 'erp', 'zon', 'flu', 'comp', 'clean', 'brown', 'tank', 'flood']; $('checks').innerHTML = order.filter(x => out[x]).map(x => out[x]).join('') || '<div class="skel"></div>'; };
   const poly = esriPoly(p.geom);
   const g = { geometry: poly, geometryType: 'esriGeometryPolygon', inSR: 4326, spatialRel: 'esriSpatialRelIntersects' };
   const c = centroid(p);
@@ -883,6 +883,14 @@ async function siteChecks(p) {
     }).catch(() => { }));
   }
   if (p.zoning) put('zon', chk('info', 'Zoning: ' + esc(p.zoning), 'From the county property appraiser. Confirm with the city or county zoning map.'));
+  const coNo = p.co || C.counties[p.county];
+  const dorPid = async () => p.src === 'idx' ? p.pid : (c ? (await indexAt(L.latLng(c.lat, c.lng), p.pid).catch(() => null))?.pid : null) || p.pid;
+  if (coNo && p.pid) tasks.push(dorPid().then(pid => query(C.checks.sewer, { where: `CO_NO='${String(coNo).padStart(2, '0')}' AND PARCELNO='${String(pid).replace(/'/g, "''")}'`, outFields: 'WW,WW_SRC_TYP,WW_SRC_NAM,WW_UPD', returnGeometry: false }, 30000)).then(j => {
+    const a = j.features?.[0]?.attributes; if (!a || !a.WW) return;
+    const w = String(a.WW), sewer = /sewer/i.test(w), sure = /^known/i.test(w);
+    const label = w.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^\w/, x => x.toUpperCase());
+    put('sewer', chk(sewer ? 'good' : /septic/i.test(w) ? 'info' : '', (sewer ? 'Sewer: ' : /septic/i.test(w) ? 'Septic: ' : 'Wastewater: ') + esc(label), `${sure ? 'Confirmed' : 'Estimated'} by the Florida Water Management Inventory${a.WW_UPD ? ', updated ' + esc(a.WW_UPD) : ''}${a.WW_SRC_TYP ? ' · source ' + esc(a.WW_SRC_TYP) : ''}. Septic limits industrial users with heavy water needs.`));
+  }).catch(() => { }));
   put('flood', chk('', 'Flood zone', 'Turn on FEMA flood zones in Layers to see it on the map.'));
   await Promise.allSettled(tasks);
 }

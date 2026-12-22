@@ -3,6 +3,7 @@
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   const HC = 'https://maps.hillsboroughcounty.org/arcgis/rest/services/';
   const DEP = 'https://ca.dep.state.fl.us/arcgis/rest/services/OpenData/';
+  const FDOT = 'https://gis.fdot.gov/arcgis/rest/services/';
   const SWF = 'https://www25.swfwmd.state.fl.us/arcgis11/rest/services/prjFLPermitPortal/EPermitERP/MapServer';
   const NWI = 'https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer';
 
@@ -48,8 +49,9 @@
 
     // Map overlays. type "img" draws the server's own map image. type "vec" draws lines we style ourselves.
     overlays: [
-      { id: 'parcels', group: 'Parcels', name: 'Parcel lines (Hillsborough)', type: 'img', url: HC + 'InfoLayers/HC_ParcelsPublic/MapServer', layers: 'show:0', minZoom: 15, on: true, dynamic: [{ id: 0, source: { type: 'mapLayer', mapLayerId: 0 }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } }] },
-      { id: 'swfparcels', group: 'Parcels', name: 'Parcel lines (Pinellas, Pasco, Polk and 13 more counties)', type: 'img', url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer', layers: 'show:1,2,3,4,5,6,8,9,10,11,12,13,14,15,16', minZoom: 15, on: true, dynamic: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(i => ({ id: i, source: { type: 'mapLayer', mapLayerId: i }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } })) },
+      { id: 'flparcels', group: 'Parcels', name: 'Parcel lines (all Florida)', type: 'vec', geom: 'poly', fill: 0, url: 'https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0', minZoom: 16, fields: 'PARCEL_ID', color: '#ffffff', weight: 1, opacity: .75, interactive: false, on: true, label: () => '' },
+      { id: 'parcels', group: 'Parcels', name: 'Parcel lines (Hillsborough)', type: 'img', url: HC + 'InfoLayers/HC_ParcelsPublic/MapServer', layers: 'show:0', minZoom: 15, dynamic: [{ id: 0, source: { type: 'mapLayer', mapLayerId: 0 }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } }] },
+      { id: 'swfparcels', group: 'Parcels', name: 'Parcel lines (Pinellas, Pasco, Polk and 13 more counties)', type: 'img', url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer', layers: 'show:1,2,3,4,5,6,8,9,10,11,12,13,14,15,16', minZoom: 15, dynamic: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(i => ({ id: i, source: { type: 'mapLayer', mapLayerId: i }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } })) },
       { id: 'compsites', group: 'Planning', name: 'Competitive sites (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:24', minZoom: 9, opacity: 0.75, identify: 24 },
       { id: 'zoning', group: 'Planning', name: 'Zoning (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:1', minZoom: 13, opacity: 0.55, identify: 0 },
       { id: 'flu', group: 'Planning', name: 'Future land use (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Planning/MapServer', layers: 'show:1', minZoom: 12, opacity: 0.5, identify: 1 },
@@ -62,6 +64,12 @@
       { id: 'cleanup', group: 'Environment', name: 'Contamination cleanup sites (DEP)', type: 'img', url: DEP + 'CLEANUP_SP/MapServer', layers: 'show:0', minZoom: 11, identify: 0 },
       { id: 'brown', group: 'Environment', name: 'Brownfields (DEP)', type: 'img', url: DEP + 'BROWNFIELD_AREAS/MapServer', layers: 'show:0,1', minZoom: 9, opacity: 0.7, identify: [1, 0] },
       { id: 'tanks', group: 'Environment', name: 'Storage tank facilities (DEP)', type: 'img', url: DEP + 'DWM_STCM/MapServer', layers: 'show:1', minZoom: 13, identify: 1 },
+      { id: 'sink', group: 'Environment', name: 'Sinkhole reports (Florida Geological Survey)', type: 'img', url: DEP + 'FGS_SUBSIDENCE/MapServer', layers: 'show:0', minZoom: 10, identify: 0 },
+      { id: 'cons', group: 'Environment', name: 'Conservation and state owned land (DEP)', type: 'img', url: DEP + 'STATE_OWNED_LANDS/MapServer', layers: 'show:0,1,2', minZoom: 9, opacity: 0.5, identify: [2, 1, 0] },
+      { id: 'lulc', group: 'Planning', name: 'Existing land use and cover, statewide (DEP, 2004 to 2013)', type: 'img', url: DEP + 'STATEWIDE_LU_2004_2013/MapServer', layers: 'show:3', minZoom: 12, opacity: 0.5, identify: 3 },
+      { id: 'surplus', group: 'Growth', name: 'FDOT surplus land for sale', type: 'img', url: FDOT + 'RWMS_SURPLUS/MapServer', layers: 'show:1', minZoom: 7, identify: 1 },
+      { id: 'constr', group: 'Growth', name: 'Active road construction (FDOT)', type: 'img', url: FDOT + 'Active_Construction_Projects/MapServer', layers: 'show:1', minZoom: 9, identify: 1 },
+      { id: 'sewer', group: 'Utilities', name: 'Sewer or septic by parcel (DEP)', type: 'img', url: DEP + 'SEPTIC_SYSTEMS/MapServer', layers: 'show:0', minZoom: 15, identify: 0 },
       { id: 'aadt', group: 'Logistics', name: 'Traffic counts (FDOT AADT)', type: 'vec', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0', minZoom: 12, fields: 'AADT,ROADWAY,DESC_FRM,DESC_TO,YEAR_', color: '#e8833a', label: p => p.AADT ? Number(p.AADT).toLocaleString() + ' cars/day' : '' },
       { id: 'rail', group: 'Logistics', name: 'Rail lines (FRA)', type: 'vec', url: 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_North_American_Rail_Network_Lines/FeatureServer/0', minZoom: 10, fields: 'RROWNER1,TRKRGHTS1,TRKRGHTS2,YARDNAME,SUBDIV,TRACKS,NET', color: '#5b3a29', dash: '6 4', label: p => [p.RROWNER1, p.YARDNAME].filter(Boolean).join(' · ') },
       { id: 'interchg', group: 'Logistics', name: 'Interstate and highway interchanges (FDOT)', type: 'vec', geom: 'point', url: 'https://services1.arcgis.com/O1JpcwDW8sjYuddV/ArcGIS/rest/services/FDOT_Interchanges/FeatureServer/0', minZoom: 8, fields: 'ROADWAY,EXIT_NO,INTERCHG_T', color: '#ffd23f', label: p => 'Interchange' + (p.EXIT_NO ? ' · Exit ' + p.EXIT_NO : '') + (p.ROADWAY ? ' · Roadway ' + p.ROADWAY : '') },
@@ -79,6 +87,7 @@
     // Site checks run on every parcel you open.
     checks: {
       wetlands: NWI + '/0',
+      sewer: DEP + 'SEPTIC_SYSTEMS/MapServer/0',
       erp: [SWF + '/2', SWF + '/1'],
       cleanup: DEP + 'CLEANUP_SP/MapServer/0',
       brownfield: DEP + 'BROWNFIELD_AREAS/MapServer/0',
