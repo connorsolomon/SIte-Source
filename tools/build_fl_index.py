@@ -56,25 +56,36 @@ def page(a):
     os.replace(path + '.tmp', path)
     return a
 
-if __name__ == '__main__':
+def assemble(jobs):
+    """Write each county whose spans are all present. A county touching a missing span waits for the next run."""
+    by, seen_in, missing = {}, {}, set()
+    for i, a in enumerate(jobs):
+        p = os.path.join(CACHE, f'o{a}.json')
+        if not os.path.exists(p): missing.add(i); continue
+        for r in json.load(open(p)):
+            by.setdefault(r[0], {})[r[1]] = r[1:]
+            seen_in.setdefault(r[0], set()).add(i)
+    for co, d in sorted(by.items()):
+        lo, hi = min(seen_in[co]), max(seen_in[co])
+        if any(i in missing for i in range(lo - 1, hi + 2)): print(co, 'incomplete', flush=True); continue
+        path = os.path.join(OUT, f'{co}.json')
+        with open(path + '.tmp', 'w') as f: json.dump({'co': co, 'cols': COLS, 'rows': list(d.values())}, f, separators=(',', ':'))
+        os.replace(path + '.tmp', path)
+        print(co, len(d), flush=True)
+    print('missing spans', len(missing), flush=True)
+
+def main():
     os.makedirs(CACHE, exist_ok=True)
     top = 10951117 + STEP
     jobs = list(range(1, top, STEP))
+    if os.environ.get('ASSEMBLE_ONLY'): assemble(jobs); sys.exit()
     done = 0
     with cf.ThreadPoolExecutor(int(os.environ.get('THREADS', 4))) as ex:
         for fut in cf.as_completed([ex.submit(page, a) for a in jobs]):
             try: fut.result(); done += 1
             except Exception as e: print('ERR', e, flush=True)
             if done % 25 == 0: print('spans', done, 'of', len(jobs), flush=True)
-    by = {}
-    for a in jobs:
-        p = os.path.join(CACHE, f'o{a}.json')
-        if not os.path.exists(p): continue
-        for r in json.load(open(p)): by.setdefault(r[0], {})[r[1]] = r[1:]
-    for co, d in sorted(by.items()):
-        path = os.path.join(OUT, f'{co}.json')
-        with open(path + '.tmp', 'w') as f: json.dump({'co': co, 'cols': COLS, 'rows': list(d.values())}, f, separators=(',', ':'))
-        os.replace(path + '.tmp', path)
-        print(co, len(d), flush=True)
-    missing = [a for a in jobs if not os.path.exists(os.path.join(CACHE, f'o{a}.json'))]
-    print('missing spans', len(missing), flush=True)
+    assemble(jobs)
+
+if __name__ == '__main__':
+    main()
