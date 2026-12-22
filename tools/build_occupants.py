@@ -2,11 +2,12 @@
 
 Sources (downloaded to .cache/occ first):
   fmcsa_*.json   FMCSA company census, active Florida carriers (data.transportation.gov az4n-8mr2)
+  epa/           EPA Facility Registry Service, Florida state file (ordsext.epa.gov state_combined_fl.zip)
 
 Writes data/fl/occ/<CO_NO>.json as {pid: [[source, name, detail, phone, officer, id], ...]}.
 Run after tools/build_fl_dor.py:  python3 tools/build_occupants.py
 """
-import glob, json, os, re, collections
+import csv, glob, json, os, re, collections
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 IDX, OUT, CACHE = os.path.join(ROOT, 'data', 'fl'), os.path.join(ROOT, 'data', 'fl', 'occ'), os.path.join(ROOT, '.cache', 'occ')
@@ -47,6 +48,25 @@ def fmcsa():
             yield c.get('phy_street'), (c.get('phy_zip') or '')[:5], ['fmcsa', name, detail, c.get('phone', ''), (c.get('company_officer_1') or '').title(), c.get('dot_number', ''), pu]
 
 
+PGM = {'RCRAINFO': 'Hazardous waste', 'AIR': 'Air permit', 'ICIS-AIR': 'Air permit', 'AIRS/AFS': 'Air permit', 'NPDES': 'Water discharge',
+       'TRIS': 'Toxic release reporter', 'SEMS': 'Superfund', 'ACRES': 'Brownfield', 'RMP': 'Risk management plan', 'EIS': 'Emissions'}
+
+
+def epa():
+    d = os.path.join(CACHE, 'epa')
+    if not os.path.isdir(d): return
+    naics = {}
+    for r in csv.DictReader(open(os.path.join(d, 'FL_NAICS_FILE.CSV'), encoding='latin-1')):
+        if r['PRIMARY_INDICATOR'] == 'PRIMARY' or r['REGISTRY_ID'] not in naics: naics[r['REGISTRY_ID']] = r['CODE_DESCRIPTION'].rstrip('.').capitalize()
+    for r in csv.DictReader(open(os.path.join(d, 'FL_FACILITY_FILE.CSV'), encoding='latin-1')):
+        progs = sorted({PGM[x.split(':')[0].strip()] for x in (r['PGM_SYS_ACRNMS'] or '').split(',') if x.split(':')[0].strip() in PGM})
+        if not progs and r['REGISTRY_ID'] not in naics: continue
+        yr = r['UPDATE_DATE'][-2:] or r['CREATE_DATE'][-2:]
+        yr = ('19' if yr and int(yr) > 50 else '20') + yr if yr else ''
+        detail = ' · '.join(filter(None, [naics.get(r['REGISTRY_ID'], ''), ', '.join(progs), f'updated {yr}' if yr else '']))
+        yield r['LOCATION_ADDRESS'], (r['POSTAL_CODE'] or '')[:5], ['epa', r['PRIMARY_NAME'].strip(), detail, '', '', r['REGISTRY_ID'], int(yr or 0) / 10000]
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     look = {}
@@ -56,12 +76,12 @@ def main():
             for k in keys(r[ci['site']], str(r[ci['zip']] or '')[:5]): look.setdefault(k, (d['co'], r[ci['pid']]))
     by = collections.defaultdict(lambda: collections.defaultdict(list))
     seen = matched = 0
-    for street, z, rec in fmcsa():
+    for street, z, rec in (x for src in (fmcsa, epa) for x in src()):
         seen += 1
         hit = next((look[k] for k in keys(street, z) if k in look), None)
         if hit: by[hit[0]][hit[1]].append(rec); matched += 1
     for co, d in by.items():
-        for v in d.values(): v.sort(key=lambda r: -r[6])
+        for v in d.values(): v.sort(key=lambda r: (r[0] != 'fmcsa', -r[6]))
         with open(os.path.join(OUT, f'{co}.json'), 'w') as f: json.dump({k: [r[:6] for r in v] for k, v in d.items()}, f, separators=(',', ':'))
     print(f'{seen} records, {matched} matched to {sum(len(d) for d in by.values())} parcels in {len(by)} counties')
 

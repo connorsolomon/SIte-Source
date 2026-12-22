@@ -216,3 +216,4 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .olbl+.orow{border-top:0;padding-top:0}
 .orow div{display:grid;font-size:12px;gap:1px}.orow b{font-size:13px}.orow span{color:var(--mut)}
 .orow .btn{flex:0 0 auto;white-space:nowrap}
+.osrc{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc)}
