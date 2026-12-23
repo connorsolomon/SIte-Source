@@ -90,12 +90,31 @@ async function drawVec(o) {
     lay.clearLayers(); lay.addData(j);
   } catch (e) { /* layer stays as it was */ }
 }
+/** Hosted feature services cannot draw images. Draw their outlines in the browser for the current view. */
+function fsLayer(o) {
+  const hue = o.id === 'flu' ? '#f4a261' : '#c77dff';
+  const lay = L.geoJSON(null, { style: { color: hue, weight: 1.5, fillColor: hue, fillOpacity: .12 }, onEachFeature: (f, l) => { const v = f.properties?.[o.field]; if (v) l.bindTooltip(esc(String(v)), { sticky: true }); } });
+  const inView = () => { const b = map.getBounds(); return !o.b || !(b.getEast() < o.b[0] || b.getWest() > o.b[2] || b.getNorth() < o.b[1] || b.getSouth() > o.b[3]); };
+  let seq = 0;
+  const draw = async () => {
+    if (!map.hasLayer(lay)) return;
+    if (map.getZoom() < o.minZoom || !inView()) { lay.clearLayers(); return; }
+    const my = ++seq;
+    try {
+      const j = await query(o.url + '/' + o.identify, { where: '1=1', geometry: envelope(), geometryType: 'esriGeometryEnvelope', inSR: 4326, spatialRel: 'esriSpatialRelIntersects', outFields: o.field, outSR: 4326, resultRecordCount: 2000, maxAllowableOffset: 156543 / 2 ** map.getZoom() / 111000 * 2, f: 'geojson' }, 30000);
+      if (my === seq) { lay.clearLayers(); lay.addData(j); }
+    } catch { /* keep what is drawn */ }
+  };
+  lay.on('add', () => { map.on('moveend', draw); draw(); });
+  lay.on('remove', () => map.off('moveend', draw));
+  return lay;
+}
 function toggleOverlay(o, on) {
   if (!o) return;
   if (on) {
     active.add(o.id);
     if (o.type === 'img') live[o.id] = new ExportLayer(o).addTo(map);
-    else if (o.type === 'multi') live[o.id] = L.layerGroup(o.parts.map(x => new ExportLayer({ ...o, ...x }))).addTo(map);
+    else if (o.type === 'multi') live[o.id] = L.layerGroup(o.parts.map(x => x.fs ? fsLayer({ ...o, ...x }) : new ExportLayer({ ...o, ...x }))).addTo(map);
     else {
       live[o.id] = L.geoJSON(null, {
         style: { color: o.color, weight: o.weight || 3, dashArray: o.dash, opacity: o.opacity || .95, fillColor: o.color, fillOpacity: o.fill ?? (o.geom === 'poly' ? .16 : 0) }, interactive: o.interactive !== false,

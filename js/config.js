@@ -8,14 +8,23 @@
   const PIN = 'https://egis.pinellas.gov/gis/rest/services/Accela/AccelaReference/MapServer';
   const MAN = 'https://www.mymanatee.org/gisits/rest/services/opendata/Planning/MapServer';
   const SPT = 'https://egis.stpete.org/arcgis/rest/services/ServicesDOTS/Zoning/MapServer';
+  const SRQ = 'https://ags3.scgov.net/server/rest/services/Hosted/';
+  const SRQB = [-82.6361, 26.9465, -82.0594, 27.3885];
   const ZSRC = [
+    { name: 'City of Tampa', url: 'https://arcgis.tampagov.net/arcgis/rest/services/OpenData/Planning/MapServer', b: [-82.66, 27.83, -82.39, 28.17], zon: [28, 'ZONECLASS', 'ZONEDESC'] },
+    { name: 'Plant City', url: 'https://gis.tpcmaps.org/arcgis/rest/services/Rezoning/Zoning/MapServer', b: [-82.19, 27.96, -82.05, 28.07], zon: [2, 'PCZONING'] },
+    { name: 'City of Sarasota', url: SRQ + 'CitySarasotaZoning/FeatureServer', b: [-82.59, 27.27, -82.47, 27.40], zon: [0, 'zoningcode', 'zoningdescription'], fs: 1 },
+    { name: 'Venice', url: SRQ + 'CityVeniceZoning/FeatureServer', b: [-82.48, 27.03, -82.36, 27.16], zon: [0, 'zoningcode', 'zoningdescription'], fs: 1 },
+    { name: 'North Port', url: SRQ + 'CityNorthPortZoning/FeatureServer', b: [-82.33, 26.97, -82.04, 27.14], zon: [0, 'zoningcode', 'zoningdescription'], fs: 1 },
+    { name: 'Sarasota County', url: SRQ + 'CountyZoning/FeatureServer', b: SRQB, zon: [0, 'zoningcode', 'zoningdesignation'], fs: 1 },
+    { name: 'Sarasota County and cities', url: SRQ + 'FutureLandUse/FeatureServer', b: SRQB, flu: [0, 'flucode', 'fludesignation'], fs: 1 },
     { name: 'St. Petersburg', url: SPT, b: [-82.76, 27.69, -82.58, 27.92], zon: [0, 'ZONECLASS', 'ZONEDESC'], flu: [2, 'LANDUSECODE'] },
     { name: 'Hillsborough County', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', b: [-82.6477, 27.6468, -82.0566, 28.1709], zon: [0, 'NZONE', 'NZONE_DESC'], show: 'show:1' },
     { name: 'Hillsborough County', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Planning/MapServer', b: [-82.6477, 27.6468, -82.0566, 28.1709], flu: [1, 'FLUE', 'FLU_DESC'] },
     { name: 'Pinellas County', url: PIN, b: [-82.8507, 27.665, -82.5943, 28.1728], zon: [2, 'ZONEDESC'], flu: [1, 'LANDUSECODE'] },
     { name: 'Manatee County', url: MAN, b: [-82.7393, 27.2153, -82.0584, 27.6458], zon: [0, 'ZONELABEL', 'NAME'], flu: [1, 'FLULABEL', 'FLUTYPE'] }
   ];
-  const multi = k => ZSRC.filter(s => s[k]).map(s => ({ name: s.name, url: s.url, b: s.b, layers: k === 'zon' && s.show ? s.show : 'show:' + s[k][0], identify: s[k][0] }));
+  const multi = k => ZSRC.filter(s => s[k]).map(s => ({ name: s.name, url: s.url, b: s.b, fs: s.fs, field: s[k][1], layers: k === 'zon' && s.show ? s.show : 'show:' + s[k][0], identify: s[k][0] }));
   const FDOT = 'https://gis.fdot.gov/arcgis/rest/services/';
   const SWF = 'https://www25.swfwmd.state.fl.us/arcgis11/rest/services/prjFLPermitPortal/EPermitERP/MapServer';
   const NWI = 'https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer';
@@ -66,8 +75,8 @@
       { id: 'parcels', group: 'Parcels', name: 'Parcel lines (Hillsborough)', type: 'img', url: HC + 'InfoLayers/HC_ParcelsPublic/MapServer', layers: 'show:0', minZoom: 15, dynamic: [{ id: 0, source: { type: 'mapLayer', mapLayerId: 0 }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } }] },
       { id: 'swfparcels', group: 'Parcels', name: 'Parcel lines (Pinellas, Pasco, Polk and 13 more counties)', type: 'img', url: 'https://www25.swfwmd.state.fl.us/arcgis12/rest/services/BaseVector/parcel_search/MapServer', layers: 'show:1,2,3,4,5,6,8,9,10,11,12,13,14,15,16', minZoom: 15, dynamic: [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(i => ({ id: i, source: { type: 'mapLayer', mapLayerId: i }, drawingInfo: { renderer: { type: 'simple', symbol: { type: 'esriSFS', style: 'esriSFSNull', outline: { type: 'esriSLS', style: 'esriSLSSolid', color: [255, 255, 255, 190], width: 0.8 } } } } })) },
       { id: 'compsites', group: 'Planning', name: 'Competitive sites (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:24', minZoom: 9, opacity: 0.75, identify: 24 },
-      { id: 'zoning', group: 'Planning', name: 'Zoning (Hillsborough, Pinellas, Manatee, St. Petersburg)', type: 'multi', parts: multi('zon'), minZoom: 13, opacity: 0.55 },
-      { id: 'flu', group: 'Planning', name: 'Future land use (Hillsborough, Pinellas, Manatee, St. Petersburg)', type: 'multi', parts: multi('flu'), minZoom: 12, opacity: 0.5 },
+      { id: 'zoning', group: 'Planning', name: 'Zoning (Tampa Bay counties and cities)', type: 'multi', parts: multi('zon'), minZoom: 13, opacity: 0.55 },
+      { id: 'flu', group: 'Planning', name: 'Future land use (Tampa Bay counties and cities)', type: 'multi', parts: multi('flu'), minZoom: 12, opacity: 0.5 },
       { id: 'redev', group: 'Planning', name: 'Redevelopment areas (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:25', minZoom: 9, opacity: 0.6, identify: 25 },
       { id: 'erp', group: 'Permits', name: 'Wetland and stormwater permits (SWFWMD ERP)', type: 'img', url: SWF, layers: 'show:1,2', minZoom: 12, opacity: 0.8, identify: [1, 2] },
       { id: 'cntyperm', group: 'Permits', name: 'Variances, special and conditional uses (Hillsborough)', type: 'img', url: HC + 'DSD_Viewer_Services/DSD_Viewer_Zoning_Regulatory/MapServer', layers: 'show:12,14,16,22,23', minZoom: 12, identify: [23, 22, 16, 14, 12] },

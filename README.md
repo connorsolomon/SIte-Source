@@ -54,7 +54,10 @@ Counties without a file fall back to live searches. Hillsborough and the 15 SWFW
 | Transmission lines | HIFLD |
 | Opportunity Zones | HUD |
 | Flood zones | FEMA NFHL, map layer only |
-| Zoning, land use, competitive sites, variances | Hillsborough County |
+| Zoning and future land use | Hillsborough, Tampa, Plant City, Pinellas, St. Petersburg, Manatee, Sarasota County, Sarasota, Venice, North Port. Appraiser zoning codes for the other SWFWMD counties |
+| Competitive sites, variances | Hillsborough County |
+| Flood zones and base flood elevation | FEMA NFHL, checked on every card |
+| Sewer or septic | DEP Florida Water Management Inventory, checked on every card |
 | Businesses inside each building | FMCSA carriers and EPA facilities matched by address, tools/build_occupants.py |
 | Deeds, mortgages, liens, lis pendens, judgments, construction notices | Hillsborough Clerk daily index, updated daily by .github/workflows/clerk.yml |
 | State road driveway and drainage permits | FDOT One Stop Permitting, statewide, tools/build_permits.py |
