@@ -686,7 +686,7 @@ function openParcel(p, opt = {}) {
     <div class="omail">${esc(p.mail || '')}</div>
     <div class="oflags">${flags}</div>
     ${llc ? `<div class="llc"><div><b>This owner is a company.</b><span>Sunbiz shows the officers, managers and registered agent behind it.</span></div><a class="btn sm pri" href="${sunbiz(p.owner)}" target="_blank" rel="noopener">Find the people</a></div>` : ''}
-    <div id="port"></div>
+    <div id="portBox"></div>
   </div>
   ${p.occ?.length ? `<div class="occ"><span class="olbl">Who's inside</span>${p.occ.slice(0, 8).map(o => `<div class="orow"><div><small class="osrc">${o[0] === 'epa' ? 'EPA facility' : 'Trucking company'}</small><b>${esc(o[1])}</b><span>${esc(o[2])}</span>${o[4] ? `<span>Officer ${esc(o[4])}</span>` : ''}</div>${o[3] ? `<a class="btn sm ghost" href="tel:${esc(o[3])}">${esc(fmtPhone(o[3]))}</a>` : ''}</div>`).join('')}${p.occ.length > 8 ? `<p class="hint">Plus ${p.occ.length - 8} more at this address.</p>` : ''}<p class="hint">Businesses registered at this address with FMCSA and EPA. Older EPA records can name a past occupant.</p></div>` : ''}
   ${p.perm?.length ? `<div class="occ recs"><span class="olbl">Permits</span>${p.perm.slice(0, 8).map(r => `<div class="rrow"><span class="rdate">${esc(String(r[1]).slice(0, r[0] === 'fdot' ? 4 : 10))}</span><div><span class="tag ${+String(r[1]).slice(0, 4) >= NOW_YR - 3 ? 'a' : ''}">${esc(r[2])}</span>${r[6] ? ` <b>${money(r[6])}</b>` : ''}${r[7] ? ` <small>${fmt(r[7])} SF</small>` : ''}${r[4] ? `<span>${esc(r[4])}</span>` : ''}${r[5] ? `<small>Applicant: ${esc(r[5])}</small>` : ''}<small>${esc(r[3] || '')}${r[0] === 'fdot' && r[8] ? ` · <a href="${esc(r[8])}" target="_blank" rel="noopener">Open FDOT file</a>` : r[8] ? ` · Permit ${esc(r[8])}` : ''}</small></div></div>`).join('')}${p.perm.length > 8 ? `<p class="hint">Plus ${p.perm.length - 8} older permits.</p>` : ''}<p class="hint">State road driveway and drainage permits from FDOT, statewide. Hillsborough new commercial building permits through 2021. A new driveway permit usually means a site is being built or changing use.</p></div>` : ''}
@@ -739,6 +739,8 @@ $('detail').addEventListener('click', async e => {
     const w = { classes: k ? [k.id] : [], bsfMin: cur.bsf ? Math.round(cur.bsf * 0.6 / 500) * 500 : '', bsfMax: cur.bsf ? Math.round(cur.bsf * 1.6 / 500) * 500 : '', acMin: !cur.bsf && cur.ac ? Math.round(cur.ac * 0.5 * 10) / 10 : '', acMax: !cur.bsf && cur.ac ? Math.round(cur.ac * 2 * 10) / 10 : '', radius: '3' };
     writeF({ ...w, mode: 'props' }); setArea('radius', true); store.set('filters', readF()); run();
   }
+  if (a === 'portmap') { showPortfolio(cur.owner); return; }
+  if (a === 'portcsv') { portCsv(cur.owner); return; }
   if (a === 'around') {
     const c = centroid(cur); if (!c) return;
     around(L.latLng(c.lat, c.lng), cur.site || 'this property', b.dataset.ar);
@@ -759,7 +761,7 @@ $('detail').addEventListener('click', async e => {
 /* ---------- owner portfolio, statewide ---------- */
 const portCache = new Map();
 async function portfolio(p) {
-  const el = () => cur === p ? $('port') : null;
+  const el = () => cur === p ? $("portBox") : null;
   if (!p.owner || ownerType(p.owner) === 'gov') return;
   let rows = portCache.get(p.owner);
   if (!rows) {
@@ -775,7 +777,26 @@ async function portfolio(p) {
   const jv = rows.reduce((t, r) => t + (r.JV || 0), 0), sf = rows.reduce((t, r) => t + (r.TOT_LVG_AR || 0), 0);
   box.innerHTML = `<details class="fold port"><summary>Owns ${rows.length}${rows.length >= 200 ? '+' : ''} Florida parcels · ${short(sf)} SF · ${money(jv)}</summary>
     <div class="plist">${others.slice(0, 12).map((r) => `<button type="button" data-port="${rows.indexOf(r)}"><b>${esc(r.PHY_ADDR1 || r.PARCEL_ID)}</b><span>${r.TOT_LVG_AR ? short(r.TOT_LVG_AR) + ' SF' : r.LND_SQFOOT ? fmt(r.LND_SQFOOT / 43560, 1) + ' ac' : ''}</span><small>${esc([C.use[String(r.DOR_UC || '').slice(1, 3)], r.PHY_CITY, COUNTY_OF[r.CO_NO] ? COUNTY_OF[r.CO_NO] + ' County' : ''].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>
-    ${others.length > 12 ? `<p class="hint">Plus ${others.length - 12} more.</p>` : ''}</details>`;
+    ${others.length > 12 ? `<p class="hint">Plus ${others.length - 12} more.</p>` : ''}
+    <div class="links" style="margin-top:8px"><a href="#" data-act="portmap">Show all on map</a><a href="#" data-act="portcsv">Download list</a></div></details>`;
+}
+const portLayer = L.layerGroup().addTo(map);
+function showPortfolio(owner) {
+  const rows = (portCache.get(owner) || []).filter(r => r.lat != null);
+  portLayer.clearLayers(); if (!rows.length) return;
+  for (const [i, r] of rows.entries()) L.circleMarker([r.lat, r.lng], { radius: 7, color: '#0b0f14', weight: 2, fillColor: '#ffd23f', fillOpacity: 1 })
+    .bindTooltip(esc([r.PHY_ADDR1 || r.PARCEL_ID, r.PHY_CITY].filter(Boolean).join(', ')))
+    .on('click', async ev => { L.DomEvent.stop(ev); status('Loading parcel…'); const p2 = await parcelAt(L.latLng(r.lat, r.lng)).catch(() => null); status(''); if (p2) openParcel(p2); else map.setView([r.lat, r.lng], 17); })
+    .addTo(portLayer);
+  map.fitBounds(L.latLngBounds(rows.map(r => [r.lat, r.lng])), { padding: [60, 60], maxZoom: 15 });
+  toast(`${rows.length} properties for ${owner}. Yellow dots. Press Esc to clear.`);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') portLayer.clearLayers(); });
+function portCsv(owner) {
+  const rows = portCache.get(owner) || [];
+  const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const head = ['Owner', 'Address', 'City', 'County', 'Use', 'Building SF', 'Acres', 'Just value', 'Parcel ID'];
+  download(`portfolio-${owner.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 40)}.csv`, [head.join(','), ...rows.map(r => [owner, r.PHY_ADDR1, r.PHY_CITY, COUNTY_OF[r.CO_NO], C.use[String(r.DOR_UC || '').slice(1, 3)], r.TOT_LVG_AR, r.LND_SQFOOT ? (r.LND_SQFOOT / 43560).toFixed(2) : '', r.JV, r.PARCEL_ID].map(q).join(','))].join('\n'));
 }
 
 /* ---------- location intel ---------- */
@@ -908,7 +929,16 @@ async function siteChecks(p) {
     const label = w.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^\w/, x => x.toUpperCase());
     put('sewer', chk(sewer ? 'good' : /septic/i.test(w) ? 'info' : '', (sewer ? 'Sewer: ' : /septic/i.test(w) ? 'Septic: ' : 'Wastewater: ') + esc(label), `${sure ? 'Confirmed' : 'Estimated'} by the Florida Water Management Inventory${a.WW_UPD ? ', updated ' + esc(a.WW_UPD) : ''}${a.WW_SRC_TYP ? ' · source ' + esc(a.WW_SRC_TYP) : ''}. Septic limits industrial users with heavy water needs.`));
   }).catch(() => { }));
-  put('flood', chk('', 'Flood zone', 'Turn on FEMA flood zones in Layers to see it on the map.'));
+  put('flood', chk('', 'Checking FEMA flood zones…', 'The FEMA server can take 10 to 20 seconds.'));
+  const floodQ = geo => query(C.checks.flood, { ...geo, outFields: 'FLD_ZONE,ZONE_SUBTY,SFHA_TF,STATIC_BFE', returnGeometry: false }, 40000);
+  tasks.push((big || !c ? floodQ(c ? ptGeom(c) : g) : floodQ(g).catch(() => floodQ(ptGeom(c)))).then(j => {
+    const zs = [...new Map((j.features || []).map(f => [f.attributes.FLD_ZONE + '|' + (f.attributes.ZONE_SUBTY || ''), f.attributes])).values()];
+    if (!zs.length) { put('flood', chk('', 'No FEMA flood map here', 'FEMA has no digital flood map for this spot yet.')); return; }
+    const sfha = zs.some(a => a.SFHA_TF === 'T'), bfe = Math.max(...zs.map(a => a.STATIC_BFE > -9000 ? a.STATIC_BFE : -1));
+    const names = zs.map(a => a.FLD_ZONE + (a.ZONE_SUBTY && !/AREA OF MINIMAL/i.test(a.ZONE_SUBTY) ? ' (' + a.ZONE_SUBTY.toLowerCase() + ')' : '')).join(', ');
+    put('flood', chk(sfha ? 'bad' : 'good', sfha ? `In a FEMA flood zone: ${esc(names)}` : `Outside the 100 year flood zone: ${esc(names)}`,
+      [sfha ? 'Lenders require flood insurance. Expect fill and elevation costs to build.' : 'Zone X means minimal or moderate flood risk.', bfe > 0 ? `Base flood elevation ${fmt(bfe)} ft.` : '', zs.length > 1 ? 'The parcel crosses more than one zone.' : ''].filter(Boolean).join(' ')));
+  }).catch(() => put('flood', chk('', 'Flood check did not answer', 'Turn on FEMA flood zones in Layers to see it on the map.'))));
   await Promise.allSettled(tasks);
 }
 function pickName(a) {

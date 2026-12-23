@@ -102,6 +102,7 @@
     checks: {
       wetlands: NWI + '/0',
       sewer: DEP + 'SEPTIC_SYSTEMS/MapServer/0',
+      flood: 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28',
       erp: [SWF + '/2', SWF + '/1'],
       cleanup: DEP + 'CLEANUP_SP/MapServer/0',
       brownfield: DEP + 'BROWNFIELD_AREAS/MapServer/0',
